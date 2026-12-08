@@ -10,6 +10,14 @@ import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
 
 const config = SEASONS[DEFAULT_SEASON];
 
+type ViewName = "front" | "side" | "top";
+
+const VIEWS: Record<ViewName, { pos: [number, number, number]; target: [number, number, number] }> = {
+  front: { pos: [3, 1.7, 5.5], target: [0, 0.5, 0] },
+  side: { pos: [5.5, 2.6, 2.5], target: [0, 0.4, 0] },
+  top: { pos: [0.4, 7, 0.6], target: [0, 0, 0] },
+};
+
 function Card({ flipped, onFlip }: { flipped: boolean; onFlip: () => void }) {
   const group = useRef<Group>(null);
   const target = useRef(0);
@@ -44,14 +52,25 @@ function Card({ flipped, onFlip }: { flipped: boolean; onFlip: () => void }) {
 
 export default function FlipCard() {
   const [flipped, setFlipped] = useState(false);
+  const [view, setView] = useState<ViewName>("front");
+  const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null);
   const router = useRouter();
+
+  useEffect(() => {
+    const c = controlsRef.current;
+    if (!c) return;
+    const { pos, target } = VIEWS[view];
+    c.object.position.set(pos[0], pos[1], pos[2]);
+    c.target.set(target[0], target[1], target[2]);
+    c.update();
+  }, [view]);
 
   return (
     <div className="relative h-full w-full">
-      <Canvas shadows camera={{ position: [3, 2.2, 5.5], fov: 40 }}>
+      <Canvas shadows camera={{ position: [3, 1.7, 5.5], fov: 40 }}>
         <color attach="background" args={[config.skyColor]} />
         <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
-        <OrbitControls enablePan={false} target={[0, 0.4, 0]} />
+        <OrbitControls ref={controlsRef} makeDefault enablePan={false} target={[0, 0.5, 0]} />
       </Canvas>
 
       {/* 昵称（正面左上角） */}
@@ -60,6 +79,29 @@ export default function FlipCard() {
           <div className="absolute left-6 top-6 select-none whitespace-nowrap rounded-full bg-black/35 px-4 py-2 text-sm font-semibold text-white backdrop-blur">
             华科学子 · 昵称
           </div>
+        </div>
+      )}
+
+      {/* 验收视角切换 */}
+      {!flipped && (
+        <div className="absolute bottom-5 right-5 flex gap-2">
+          {(
+            [
+              ["front", "正面"],
+              ["side", "斜侧"],
+              ["top", "俯视"],
+            ] as [ViewName, string][]
+          ).map(([name, label]) => (
+            <button
+              key={name}
+              onClick={() => setView(name)}
+              className={`rounded-full px-4 py-2 text-sm font-medium shadow transition ${
+                view === name ? "bg-[#2F6FED] text-white" : "bg-white/90 text-gray-700 hover:bg-white"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       )}
 
