@@ -129,31 +129,43 @@ function WalkControls({ controls }: { controls: React.RefObject<unknown> }) {
   return null;
 }
 
-// 漫游落叶环：环绕相机，近环大（贴近镜头）、远环小（飘远成同心圆环）
-function WalkLeaves({ texture, count = 160 }: { texture: THREE.Texture; count?: number }) {
+// 漫游落叶环：三环均匀等角排布，环绕相机；近环大、远环小成同心圆；底部淡出无瞬移
+function WalkLeaves({ texture }: { texture: THREE.Texture }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  const data = useMemo(
-    () =>
-      Array.from({ length: count }, (_, i) => {
-        const ring = i % 3; // 0 近 / 1 中 / 2 远
-        const radius =
-          ring === 0 ? 0.6 + Math.random() * 0.7 : ring === 1 ? 1.6 + Math.random() * 1.0 : 3.0 + Math.random() * 2.2;
-        const scale =
-          ring === 0 ? 1.9 + Math.random() * 0.8 : ring === 1 ? 1.0 + Math.random() * 0.5 : 0.4 + Math.random() * 0.3;
-        return {
-          angle: Math.random() * Math.PI * 2,
-          radius,
-          scale,
-          height: 1 + Math.random() * 4,
-          fallSpeed: 0.35 + Math.random() * 0.55,
-          drift: (Math.random() - 0.5) * 0.25,
+
+  const { data, count } = useMemo(() => {
+    const rings = [
+      { radius: 1.4, scale: 1.7, n: 44 }, // 近环（放大朝向镜头）
+      { radius: 2.6, scale: 1.05, n: 64 }, // 中环
+      { radius: 4.2, scale: 0.5, n: 88 }, // 远环（飘远成圆环）
+    ];
+    const leaves: {
+      angle: number;
+      radius: number;
+      scale: number;
+      height: number;
+      fallSpeed: number;
+      spin: number;
+      spinSpeed: number;
+      drift: number;
+    }[] = [];
+    for (const ring of rings) {
+      for (let i = 0; i < ring.n; i++) {
+        leaves.push({
+          angle: (i / ring.n) * Math.PI * 2 + (Math.random() - 0.5) * 0.06,
+          radius: ring.radius + (Math.random() - 0.5) * 0.35,
+          scale: ring.scale * (0.85 + Math.random() * 0.3),
+          height: Math.random() * 3.2,
+          fallSpeed: 0.28 + Math.random() * 0.28,
           spin: Math.random() * Math.PI * 2,
-          spinSpeed: (Math.random() - 0.5) * 3.5,
-        };
-      }),
-    [count],
-  );
+          spinSpeed: (Math.random() - 0.5) * 1.4,
+          drift: (Math.random() - 0.5) * 0.12,
+        });
+      }
+    }
+    return { data: leaves, count: leaves.length };
+  }, []);
 
   useFrame((state, delta) => {
     const m = ref.current;
@@ -164,10 +176,10 @@ function WalkLeaves({ texture, count = 160 }: { texture: THREE.Texture; count?: 
       d.height -= d.fallSpeed * delta;
       d.angle += d.drift * delta;
       d.spin += d.spinSpeed * delta;
-      if (d.height < 0.15) {
-        d.height = 3 + Math.random() * 2.5;
-        d.angle = Math.random() * Math.PI * 2;
+      if (d.height < 0.02) {
+        d.height = 3.2; // 回到顶部，不换角度（避免瞬移卡顿）
       }
+      const fade = Math.min(1, d.height / 0.5); // 近地面淡出，循环平滑
       dummy.position.set(
         cam.position.x + Math.cos(d.angle) * d.radius,
         cam.position.y + d.height,
@@ -175,7 +187,7 @@ function WalkLeaves({ texture, count = 160 }: { texture: THREE.Texture; count?: 
       );
       dummy.lookAt(cam.position);
       dummy.rotateZ(d.spin);
-      dummy.scale.setScalar(d.scale);
+      dummy.scale.setScalar(d.scale * fade);
       dummy.updateMatrix();
       m.setMatrixAt(i, dummy.matrix);
     }
