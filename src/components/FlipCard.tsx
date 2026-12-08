@@ -1,8 +1,20 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, useGLTF } from "@react-three/drei";
+import {
+  OrbitControls,
+  useGLTF,
+  TransformControls,
+  PointerLockControls,
+} from "@react-three/drei";
 import * as THREE from "three";
 import type { Group } from "three";
 import { CampusScene } from "./scene/CampusScene";
@@ -12,14 +24,25 @@ const config = SEASONS[DEFAULT_SEASON];
 const PEDESTAL_TOP = 0.87;
 
 type ViewName = "front" | "side" | "top";
-
 const VIEWS: Record<ViewName, { pos: [number, number, number]; target: [number, number, number] }> = {
   front: { pos: [3, 1.7, 5.5], target: [0, 0.5, 0] },
   side: { pos: [5.5, 2.6, 2.5], target: [0, 0.4, 0] },
   top: { pos: [0.4, 7, 0.6], target: [0, 0, 0] },
 };
 
-// 展台底座（立在卡片背面）
+type TransformState = {
+  position: [number, number, number];
+  rotation: [number, number, number]; // 弧度
+  scale: number; // 均匀缩放
+};
+
+const DEFAULT_TRANSFORM: TransformState = {
+  position: [0, PEDESTAL_TOP, 0],
+  rotation: [0, 0, 0],
+  scale: 1,
+};
+
+// 展台底座
 function Pedestal() {
   return (
     <group>
@@ -39,44 +62,86 @@ function Pedestal() {
   );
 }
 
-// 加载 GLB 并居中、缩放到底座上方
-function Model({ url, onLoaded }: { url: string; onLoaded?: () => void }) {
+// 加载 GLB 并归一化（底部对齐原点、中心 x/z 归零、最大维度≈1.2）
+function Model({ url }: { url: string }) {
   const { scene } = useGLTF(url);
-
-  useEffect(() => {
-    onLoaded?.();
-  }, [scene, onLoaded]);
-
-  const { scale, position } = useMemo(() => {
+  const fit = useMemo(() => {
     const box = new THREE.Box3().setFromObject(scene);
-    if (box.isEmpty()) {
-      return { scale: 1, position: [0, PEDESTAL_TOP, 0] as [number, number, number] };
-    }
+    if (box.isEmpty()) return { pos: [0, 0, 0] as [number, number, number], scale: 1 };
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z) || 1;
     const s = 1.2 / maxDim;
     return {
+      pos: [-center.x * s, -box.min.y * s, -center.z * s] as [number, number, number],
       scale: s,
-      position: [-center.x * s, PEDESTAL_TOP - box.min.y * s, -center.z * s] as [number, number, number],
     };
   }, [scene]);
+  return <primitive object={scene} position={fit.pos} scale={fit.scale} />;
+}
 
-  return <primitive object={scene} scale={scale} position={position} />;
+// 第一人称漫游：WASD 行走 + PointerLock 视角
+function WalkControls({ controls }: { controls: React.RefObject<unknown> }) {
+  const keys = useRef({ f: false, b: false, l: false, r: false });
+
+  useEffect(() => {
+    const set = (code: string, v: boolean) => {
+      if (code === "KeyW" || code === "ArrowUp") keys.current.f = v;
+      if (code === "KeyS" || code === "ArrowDown") keys.current.b = v;
+      if (code === "KeyA" || code === "ArrowLeft") keys.current.l = v;
+      if (code === "KeyD" || code === "ArrowRight") keys.current.r = v;
+    };
+    const down = (e: KeyboardEvent) => set(e.code, true);
+    const up = (e: KeyboardEvent) => set(e.code, false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+
+  useFrame((state, delta) => {
+    const c = controls.current as { isLocked?: boolean } | null;
+    if (!c || !c.isLocked) return;
+    const cam = state.camera;
+    const speed = 2.5 * delta;
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    fwd.y = 0;
+    fwd.normalize();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    right.y = 0;
+    right.normalize();
+    const move = new THREE.Vector3();
+    if (keys.current.f) move.add(fwd);
+    if (keys.current.b) move.sub(fwd);
+    if (keys.current.r) move.add(right);
+    if (keys.current.l) move.sub(right);
+    if (move.lengthSq() > 0) {
+      move.normalize().multiplyScalar(speed);
+      cam.position.add(move);
+    }
+    // 简单约束：保持眼高、不穿地
+    cam.position.y = 1.6;
+  });
+
+  return null;
 }
 
 type Status = "idle" | "scanning" | "loading" | "done" | "error";
+type Mode = "orbit" | "walk";
+type TransformMode = "translate" | "rotate" | "scale";
 
 function Card({
   flipped,
   onFlip,
   modelUrl,
-  onModelLoaded,
+  placementRef,
 }: {
   flipped: boolean;
   onFlip: () => void;
   modelUrl: string | null;
-  onModelLoaded: () => void;
+  placementRef: React.RefObject<Group | null>;
 }) {
   const group = useRef<Group>(null);
   const target = useRef(0);
@@ -99,23 +164,20 @@ function Card({
         onFlip();
       }}
     >
-      {/* 正面：校园场景 */}
       <CampusScene />
-
-      {/* 背面：展示台（旋转 π，翻面后朝上） */}
       <group position={[0, -0.06, 0]} rotation={[Math.PI, 0, 0]}>
-        {/* 背面底板 */}
         <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[5, 3.4]} />
           <meshStandardMaterial color="#E9F0FE" roughness={0.9} />
         </mesh>
-        {/* 展台底座 + 模型 */}
         <Pedestal />
-        {modelUrl && (
-          <Suspense fallback={null}>
-            <Model url={modelUrl} onLoaded={onModelLoaded} />
-          </Suspense>
-        )}
+        <group ref={placementRef}>
+          {modelUrl && (
+            <Suspense fallback={null}>
+              <Model url={modelUrl} />
+            </Suspense>
+          )}
+        </group>
       </group>
     </group>
   );
@@ -124,13 +186,24 @@ function Card({
 export default function FlipCard() {
   const [flipped, setFlipped] = useState(false);
   const [view, setView] = useState<ViewName>("front");
-  const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null);
+  const [mode, setMode] = useState<Mode>("orbit");
+  const [transformMode, setTransformMode] = useState<TransformMode>("translate");
 
   const [imageUrl, setImageUrl] = useState("");
   const [modelUrl, setModelUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
 
+  const [transform, setTransform] = useState<TransformState>(DEFAULT_TRANSFORM);
+  const [undoStack, setUndoStack] = useState<TransformState[]>([]);
+  const [redoStack, setRedoStack] = useState<TransformState[]>([]);
+
+  const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null);
+  const plRef = useRef<React.ElementRef<typeof PointerLockControls>>(null);
+  const placementRef = useRef<Group | null>(null);
+  const dragStart = useRef<TransformState>(DEFAULT_TRANSFORM);
+
+  // 视角切换
   useEffect(() => {
     const c = controlsRef.current;
     if (!c) return;
@@ -139,6 +212,63 @@ export default function FlipCard() {
     c.target.set(target[0], target[1], target[2]);
     c.update();
   }, [view]);
+
+  // 数值/撤销 更新 → 写回 group
+  useEffect(() => {
+    const g = placementRef.current;
+    if (!g) return;
+    g.position.set(transform.position[0], transform.position[1], transform.position[2]);
+    g.rotation.set(transform.rotation[0], transform.rotation[1], transform.rotation[2]);
+    g.scale.setScalar(transform.scale);
+  }, [transform]);
+
+  // Esc 退出漫游
+  useEffect(() => {
+    const onChange = () => {
+      if (document.pointerLockElement === null) setMode("orbit");
+    };
+    document.addEventListener("pointerlockchange", onChange);
+    return () => document.removeEventListener("pointerlockchange", onChange);
+  }, []);
+
+  const readTransform = useCallback((): TransformState => {
+    const g = placementRef.current;
+    if (!g) return DEFAULT_TRANSFORM;
+    return {
+      position: [g.position.x, g.position.y, g.position.z].map((v) =>
+        Math.round(v * 1000) / 1000,
+      ) as [number, number, number],
+      rotation: [g.rotation.x, g.rotation.y, g.rotation.z].map((v) =>
+        Math.round(v * 1000) / 1000,
+      ) as [number, number, number],
+      scale: Math.round(g.scale.x * 1000) / 1000,
+    };
+  }, []);
+
+  const commit = useCallback(
+    (prev: TransformState, next: TransformState) => {
+      setUndoStack((s) => [...s, prev]);
+      setRedoStack([]);
+      setTransform(next);
+    },
+    [],
+  );
+
+  const undo = useCallback(() => {
+    if (undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    setUndoStack(undoStack.slice(0, -1));
+    setRedoStack([...redoStack, transform]);
+    setTransform(prev);
+  }, [undoStack, redoStack, transform]);
+
+  const redo = useCallback(() => {
+    if (redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setRedoStack(redoStack.slice(0, -1));
+    setUndoStack([...undoStack, transform]);
+    setTransform(next);
+  }, [undoStack, redoStack, transform]);
 
   async function handleScan() {
     if (!imageUrl.trim() || status === "scanning") return;
@@ -162,17 +292,48 @@ export default function FlipCard() {
     }
   }
 
+  const setField = (field: "position" | "rotation" | "scale", i: number, v: number) => {
+    const next: TransformState = { ...transform };
+    if (field === "scale") {
+      next.scale = v;
+    } else {
+      const arr = [...(transform[field] as number[])] as [number, number, number];
+      arr[i] = v;
+      (next as unknown as Record<string, unknown>)[field] = arr;
+    }
+    commit(transform, next);
+  };
+
+  const editing = flipped && !!modelUrl && mode === "orbit";
+
   return (
     <div className="relative h-full w-full">
       <Canvas shadows camera={{ position: [3, 1.7, 5.5], fov: 40 }}>
         <color attach="background" args={[config.skyColor]} />
-        <Card
-          flipped={flipped}
-          onFlip={() => setFlipped((f) => !f)}
-          modelUrl={modelUrl}
-          onModelLoaded={() => setStatus("done")}
-        />
-        <OrbitControls ref={controlsRef} makeDefault enablePan={false} target={[0, 0.5, 0]} />
+        <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} modelUrl={modelUrl} placementRef={placementRef} />
+
+        {editing && (
+          <TransformControls
+            object={placementRef.current!}
+            mode={transformMode}
+            size={0.7}
+            onMouseDown={() => {
+              dragStart.current = readTransform();
+              if (controlsRef.current) controlsRef.current.enabled = false;
+            }}
+            onMouseUp={() => {
+              commit(dragStart.current, readTransform());
+              if (controlsRef.current) controlsRef.current.enabled = true;
+            }}
+          />
+        )}
+
+        {mode === "orbit" ? (
+          <OrbitControls ref={controlsRef} makeDefault enablePan={false} target={[0, 0.5, 0]} />
+        ) : (
+          <PointerLockControls ref={plRef} />
+        )}
+        {mode === "walk" && <WalkControls controls={plRef} />}
       </Canvas>
 
       {/* 正面：昵称 + 视角切换 */}
@@ -205,10 +366,11 @@ export default function FlipCard() {
         </>
       )}
 
-      {/* 背面：扫描展示台 UI */}
+      {/* 背面：扫描 + 精确摆放 + 漫游 */}
       {flipped && (
         <>
-          <div className="absolute left-1/2 top-5 flex w-[min(92vw,560px)] -translate-x-1/2 items-center gap-2">
+          {/* 扫描栏 */}
+          <div className="absolute left-1/2 top-4 flex w-[min(94vw,620px)] -translate-x-1/2 items-center gap-2">
             <input
               value={imageUrl}
               onChange={(e) => setImageUrl(e.target.value)}
@@ -223,30 +385,134 @@ export default function FlipCard() {
             >
               {status === "scanning" || status === "loading" ? "处理中…" : "扫描"}
             </button>
+            <button
+              onClick={() => {
+                if (mode === "walk") {
+                  setMode("orbit");
+                } else {
+                  setMode("walk");
+                  plRef.current?.lock();
+                }
+              }}
+              className="shrink-0 rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-emerald-700"
+            >
+              {mode === "walk" ? "退出漫游" : "进入漫游"}
+            </button>
           </div>
 
           {status === "scanning" && (
-            <div className="absolute left-1/2 top-20 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
+            <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
               扫描中（约 40 秒），请稍候…
             </div>
           )}
           {status === "loading" && (
-            <div className="absolute left-1/2 top-20 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
+            <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
               模型下载中…
             </div>
           )}
           {status === "error" && (
-            <div className="absolute left-1/2 top-20 w-[min(92vw,560px)] -translate-x-1/2 rounded-xl bg-red-50 px-4 py-2 text-sm text-red-600">
+            <div className="absolute left-1/2 top-16 w-[min(94vw,620px)] -translate-x-1/2 rounded-xl bg-red-50 px-4 py-2 text-sm text-red-600">
               {error}
             </div>
           )}
-          {status === "done" && (
+
+          {/* 精确摆放面板 */}
+          {editing && (
+            <div className="absolute right-4 top-1/2 w-56 -translate-y-1/2 rounded-xl bg-white/95 p-3 shadow-lg">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-semibold text-gray-800">精确摆放</span>
+                <div className="flex gap-1">
+                  <button
+                    onClick={undo}
+                    disabled={undoStack.length === 0}
+                    className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-700 disabled:opacity-40"
+                  >
+                    撤销
+                  </button>
+                  <button
+                    onClick={redo}
+                    disabled={redoStack.length === 0}
+                    className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-700 disabled:opacity-40"
+                  >
+                    重做
+                  </button>
+                </div>
+              </div>
+
+              <div className="mb-2 flex gap-1">
+                {(
+                  [
+                    ["translate", "移动"],
+                    ["rotate", "旋转"],
+                    ["scale", "缩放"],
+                  ] as [TransformMode, string][]
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    onClick={() => setTransformMode(m)}
+                    className={`flex-1 rounded px-1 py-1 text-xs ${
+                      transformMode === m ? "bg-[#2F6FED] text-white" : "bg-gray-100 text-gray-600"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <NumRow label="位置 X" value={transform.position[0]} onChange={(v) => setField("position", 0, v)} />
+              <NumRow label="位置 Y" value={transform.position[1]} onChange={(v) => setField("position", 1, v)} />
+              <NumRow label="位置 Z" value={transform.position[2]} onChange={(v) => setField("position", 2, v)} />
+              <NumRow label="旋转 X°" value={transform.rotation[0]} onChange={(v) => setField("rotation", 0, v)} deg />
+              <NumRow label="旋转 Y°" value={transform.rotation[1]} onChange={(v) => setField("rotation", 1, v)} deg />
+              <NumRow label="旋转 Z°" value={transform.rotation[2]} onChange={(v) => setField("rotation", 2, v)} deg />
+              <NumRow label="缩放" value={transform.scale} onChange={(v) => setField("scale", 0, v)} />
+
+              <p className="mt-2 text-[11px] text-gray-400">拖动模型或输入数值；Enter 提交</p>
+            </div>
+          )}
+
+          {status === "done" && mode === "orbit" && (
             <div className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-4 py-2 text-xs text-white">
-              拖拽旋转 · 滚轮缩放
+              拖拽旋转视角 · 选中模型可拖动摆放
+            </div>
+          )}
+          {mode === "walk" && (
+            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-xs text-white">
+              WASD 行走 · 鼠标转视角 · Esc 退出
             </div>
           )}
         </>
       )}
     </div>
+  );
+}
+
+function NumRow({
+  label,
+  value,
+  onChange,
+  deg = false,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  deg?: boolean;
+}) {
+  const display = deg ? (value * 180) / Math.PI : value;
+  return (
+    <label className="mb-1 flex items-center gap-2 text-xs text-gray-600">
+      <span className="w-14 shrink-0">{label}</span>
+      <input
+        type="number"
+        step={deg ? 1 : 0.05}
+        value={Number(display.toFixed(2))}
+        onChange={(e) => {
+          const v = parseFloat(e.target.value);
+          if (Number.isNaN(v)) return;
+          onChange(deg ? (v * Math.PI) / 180 : v);
+        }}
+        className="min-w-0 flex-1 rounded border border-gray-200 px-2 py-1 text-right text-gray-800 outline-none focus:border-[#2F6FED]"
+      />
+    </label>
   );
 }
