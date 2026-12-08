@@ -247,11 +247,11 @@ export function CampusScene() {
         <PondLeaves count={8} texture={leafTexture} position={[0, 0, 0]} radius={0.5} />
       </group>
 
-      {/* 亭子（池塘左后） */}
-      <Pavilion position={[-1.6, 0, -0.75]} />
+      {/* 亭子（池塘左后，放大） */}
+      <Pavilion position={[-1.75, 0, -0.95]} />
 
-      {/* 校史馆（最后方、最高） */}
-      <Museum position={[0.55, 0, -1.3]} />
+      {/* 校史馆（最后方、最高，放大） */}
+      <Museum position={[0.5, 0, -1.25]} />
 
       {/* 银杏树：池塘周边 */}
       <GinkgoTree position={[-0.95, 0, 0.3]} scale={1.05} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
@@ -264,8 +264,8 @@ export function CampusScene() {
       <GinkgoTree position={[1.5, 0, 0.72]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
 
       {/* 校史馆两侧树 */}
-      <GinkgoTree position={[-0.35, 0, -1.6]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[1.5, 0, -1.5]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-1.1, 0, -1.6]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[2.0, 0, -1.5]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
 
       {/* 落叶系统 */}
       <FallingLeaves count={60} texture={leafTexture} bounds={{ x: 2.4, z: 1.6, y: 1.8 }} />
