@@ -1,0 +1,290 @@
+\documentclass[11pt,a4paper]{ctexart}
+
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+
+\definecolor{accent}{HTML}{2F6FED}
+
+\titleformat{\section}
+  {\Large\bfseries\color{accent}}
+  {\thesection}{0.8em}{}
+\titleformat{\subsection}
+  {\large\bfseries}
+  {\thesubsection}{0.6em}{}
+
+\setlist{nosep,leftmargin=1.6em}
+
+\newcommand{\risk}[1]{\textcolor{red!70!black}{\textbf{#1}}}
+
+\begin{document}
+
+\begin{center}
+  {\Huge\bfseries 方案一：华科数字身份名片}\\[0.35em]
+  {\large\bfseries 数字身份名片 + 智能简历 + 个人展示台 · 选题方案}\\[0.5em]
+  {\small 赛道：Track 01 校园产品（主攻）· Track 02 多人互动（亮点）}\\[0.2em]
+  {\small 整理日期：2026-12-07（选题阶段）}
+\end{center}
+
+\vspace{0.8em}
+{\color{accent}\hrule height 1.5pt}
+\vspace{1em}
+
+\section{一句话定位}
+
+以华中科技大学为背景，为每位华科学子生成一张\textbf{可翻转的 3D 数字身份名片}：\textbf{正面是华科地标 + 花花草草树树的 3D 场景，俯视可见个人二维码 + 昵称}；\textbf{翻转背面则是个人展示台 + 进入个人详细网站的入口}——展示台可扫描奖章 / 项目实物成 3D 模型摆进去；个人网站内\textbf{自己看显示全部信息、访客看只显示自己挑选的信息}（字段级可见性），并附一个\textbf{浮窗}可\textbf{一键导出简历}（自动识别简历类型：时序 / 功能 / 混合 / 特殊，主推荐 + 次推荐，生成 3D 简历与常规 PDF）。团队名片同样分正反两面：\textbf{正面是主理人（队长）联系方式，背面是可多人协作编辑的展示馆}。
+
+\textbf{定位一句话}：正面华科花草场景（俯视见二维码 + 昵称）、背面展示台、点击进网站；\textbf{智能简历识别 + 场景化隐私 + 实物展示台}才是核心价值。
+
+\section{市场竞品分析与差异化定位}
+
+\textbf{结论}：单看「3D 名片」不特别（aCard、动景名片已有）；单看「简历」不特别（超级简历等）；「名片 + 场景化隐私 + 智能简历识别」的组合、以及「自动识别简历类型」这个点，才是真空白。
+
+\subsection{竞品对比}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}l l p{3.8cm} p{5.0cm}}
+  \toprule
+  竞品 & 类别 & 与我们重叠 & 差异 / 缺口\\
+  \midrule
+  名片全能王 & 数字名片 & 个人/团队名片、二维码 & 无 3D、无简历、无按人切换背面\\
+  aCard & 3D 名片 & 3D 名片 & 偏商务展示，无简历、无智能识别\\
+  动景名片 & VR/AR 名片 & 3D / 场景化 & 企业营销向，非学生个人\\
+  Lynqu & 数字名片 & 按可见性切换资料 & 商务向，无简历、无 3D\\
+  超级简历 & 简历 & 简历导出 & 无名片、无自动识别简历类型\\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{四个真差异点}
+\begin{enumerate}
+  \item \textbf{自动识别简历类型}：现有简历工具只做 AI 写内容 / 过 ATS，无人根据经历结构自动判断该用时序 / 功能 / 混合版式。
+  \item \textbf{名片与简历一体化闭环}：一张名片翻转即个人网页，网页上浮窗一键导出简历，数据打通；CamCard 不做简历，超级简历不做名片。
+  \item \textbf{学生向场景化隐私}：自己看全量、访客看挑选后的信息，字段级可见性 + 校园多场景（对标 Lynqu 的可见性模式，但更细、更学生向）。
+  \item \textbf{个人展示台（扫描实物 → 3D 展台 + 漫游）}：把简历里的获奖经历 / 项目成果从文字升级为可精确摆放、可第一人称漫游的 3D 实物；扫描本身红海（Polycam / Scaniverse），但「扫描接进名片 / 简历的展示台」是空白。
+\end{enumerate}
+
+\subsection{不主打的点（别当卖点）}
+\begin{itemize}
+  \item 3D 名片本身：aCard、动景名片已有，仅作传播 / 记忆点。
+  \item 按人切换资料：Lynqu 已有概念，只有做成学生向多场景才是差异。
+  \item 华科特色：比赛（Track 01）加分，非市场壁垒。
+  \item 相机扫描本身：Polycam / Scaniverse 免费成熟、单张照片精度有限；「扫描接进展示台」才是特色。
+\end{itemize}
+
+\section{已确认的核心决策}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}l p{10.5cm}}
+  \toprule
+  决策点 & 结论\\
+  \midrule
+  赛道 & 主攻 Track 01 校园产品；名片交换/多人互动作为亮点功能\\
+  3D 形态 & 浏览器内交互 3D（Three.js / React Three Fiber），可旋转、翻转正反面\\
+  身份验证 & 不验证，注册即用（MVP 优先，后续再加校园邮箱验证）\\
+  背面粒度 & 双视图（自己看全量 / 访客看挑选）+ 预设场景模板，字段级可见性\\
+  团队名片 & 双面：正面主理人（队长）联系方式；背面多人协作编辑的展示馆\\
+  智能简历 & 自动识别（场景 × 经历）→ 主推荐 + 次推荐，双形态（3D + PDF）可分享（核心卖点）\\
+  个人展示台 & 个人网页内嵌 3D 展区，扫描奖章 / 实物成 3D 模型展示（特色）\\
+  扫描方式 & 单图 image-to-3D（Tripo / Meshy），够用近似，精度后置\\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\section{产品功能拆解}
+
+\subsection{用户侧}
+\begin{itemize}
+  \item \textbf{注册 / 登录}：账号密码或第三方登录，不验证华科身份。
+  \item \textbf{个人档案}：基础信息（姓名、学院、专业、年级、一句话介绍、头像）。
+  \item \textbf{场景档案}：针对不同场景填写不同字段（见「预设场景模板」一节）。
+  \item \textbf{名片定制}：选择华科主题配色与 3D 元素。
+  \item \textbf{3D 名片展示}：可旋转、可翻转看正反面。
+  \item \textbf{智能简历（核心卖点）}：个人网页上的浮窗一键导出，自动识别简历类型（主推荐 + 次推荐），生成 3D 简历与常规 PDF，均可分享。
+  \item \textbf{团队}：创建 / 加入团队，团队墙聚合展示成员名片。
+  \item \textbf{分享（多人互动）}：生成二维码 / 链接，扫码互存名片；整体名片图可扫码保存分享。
+  \item \textbf{个人展示台（特色）}：扫描奖章 / 项目实物成 3D 模型，摆进个人网页的 3D 展台展示。
+\end{itemize}
+
+\subsection{个人名片结构}
+\begin{itemize}
+  \item \textbf{正面（Front）}：华科地标 + 花花草草树树的 3D 场景；\textbf{俯视可见个人二维码 + 昵称}。
+  \item \textbf{背面（Back）}：翻转后是\textbf{个人展示台}（扫描的奖章 / 实物 3D 展台）+ 进入\textbf{个人详细网站}的入口。
+  \item \textbf{个人详细网站}：双视图——自己看（编辑视图）显示全部信息；访客看（分享视图）只显示自己挑选的可见信息；按预设场景展示不同资料。
+  \item \textbf{简历浮窗}：网站内常驻一个浮窗，一键导出简历（自动识别类型）。
+\end{itemize}
+
+\subsection{团队名片结构（双面）}
+\begin{itemize}
+  \item \textbf{正面（Front）}：主理人（团队队长）的联系方式。
+  \item \textbf{背面（Back）}：可多人协作编辑的\textbf{展示馆}——团队成员共建的 3D 展馆，支持\textbf{精确坐标放置 + 第一人称漫游}（复用方案二「造境」的场景共建 / 编辑能力）。
+  \item \textbf{展示馆内容}：团队时间线、项目内容 / 照片、成员墙（聚合成员名片 + 展品）。
+  \item \textbf{协作方式}：MVP 用异步共建（成员各自编辑保存、可再编辑），实时同编进 backlog（Track 02 加分）。
+\end{itemize}
+
+\section{智能简历识别（核心卖点 · 市场空白）}
+
+用户翻转名片、进入个人详细网站后，点击网站内的\textbf{简历浮窗}即可一键导出。系统根据\textbf{场景}与\textbf{个人具体经历情况}自动识别最合适的简历类型，输出\textbf{主推荐 + 次推荐}供用户选择，并生成\textbf{3D 简历}与\textbf{常规 PDF 简历}两种形态，均可分享。
+
+\subsection{简历类型}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}l p{9.6cm}}
+  \toprule
+  简历类型 & 适用人群\\
+  \midrule
+  时序型 & 经历连贯、时间线清晰、无断档（多段连续实习的应届生）\\
+  功能型 & 转专业 / 转方向、经历有断档（gap、复读、二战）、技能突出但时间线不连贯\\
+  混合型 & 技能与时间线都较完整（多数求职者的通用选择）\\
+  特殊型 & 设计 / 艺术 / 科研等岗位（作品集型或学术 CV）\\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{识别规则（场景 × 经历结构 → 主推荐 + 次推荐）}
+\begin{itemize}
+  \item \textbf{学术 / 科研场景}：主推荐「特殊型（学术 CV）」，次推荐「时序型」。
+  \item \textbf{求职 · 有断档 / 转行}：主推荐「功能型」，次推荐「混合型」。
+  \item \textbf{求职 · 经历连续（3 段以上方向一致）}：主推荐「时序型」，次推荐「混合型」。
+  \item \textbf{求职 · 技能 + 项目 + 时间线都完整}：主推荐「混合型」，次推荐「时序型」。
+  \item \textbf{设计 / 艺术场景}：主推荐「特殊型（作品集）」，次推荐「混合型」。
+  \item 识别结果给出\textbf{推荐理由}，用户可在主 / 次推荐间切换、实时预览，也可手动改选任意类型。
+\end{itemize}
+
+\subsection{双形态输出（均可分享）}
+\begin{itemize}
+  \item \textbf{3D 简历}：可翻转、可交互的展示型简历，生成链接 / 二维码分享（配合 3D 名片，用于社交 / 演示）。
+  \item \textbf{常规 PDF 简历}：标准 2D 版式、ATS 友好，可打印 / 投递（用于正式求职）。
+\end{itemize}
+
+说明：MVP 采用\textbf{规则匹配}（确定性、无外部依赖、演示可靠）；后续可接入 LLM 做更智能推荐（PPIO 生态加分点）。
+
+\section{个人展示台与实物扫描（特色）}
+
+名片背面即一个 3D 个人展示台（奖章墙 / 展台），用户用手机拍下奖章、项目实物，扫描成 3D 模型，用\textbf{精确坐标}摆进展台，访客翻转名片即可\textbf{第一人称漫游}查看、点开展品看详情——把简历里的「获奖经历 / 项目成果」从文字升级为 3D 实物。
+
+\subsection{扫描流程（复用方案二「造境」路线）}
+\begin{enumerate}
+  \item \textbf{分割}：中心实例分割（YOLO-seg / SAM2）→ 黄轮廓确认拍摄主体。
+  \item \textbf{几何}：单图 image-to-3D（Tripo / Meshy）→ 3D 网格（够用近似，精度后置）。
+  \item \textbf{材质}：中心裁剪 + 透视校正 → 纹理贴图。
+  \item \textbf{摆放}：位置 / 尺寸 / 旋转调整，复用「重合预览 + 撤销」。
+\end{enumerate}
+
+\subsection{精确放置 + 第一人称漫游}
+\begin{itemize}
+  \item \textbf{精确坐标放置}：位置 / 尺寸 / 旋转独立可调（X/Y/Z 坐标输入 + 拖拽），重合预览（绿 = 可放 / 红 = 重合禁放）+ 撤销 / 重做——摆放立体感强、位置精确。
+  \item \textbf{第一人称漫游}：访客可「走进去」看展示台 / 展示馆（PointerLock / WASD + 触屏拖拽），自身缩放 → 周围等比例变化，更真切。
+\end{itemize}
+
+\subsection{展示与数据闭环}
+\begin{itemize}
+  \item 访客翻转名片背面即可旋转 / 漫游查看展品，点开展品看详情。
+  \item 展品与简历「获奖经历 / 项目成果」字段打通，一填两用。
+  \item 精度定位：MVP 为「够用近似」，非精度还原；细节不足提示补拍。
+\end{itemize}
+
+\section{预设场景模板（背面展示内容 · 隐私分级）}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}l p{9.5cm}}
+  \toprule
+  场景 & 展示字段\\
+  \midrule
+  求职 & 教育经历、实习、项目、技能、求职意向、智能简历\\
+  交友 & 兴趣标签、家乡、个性签名 / MBTI\\
+  学术 & 研究方向、导师、论文 / 竞赛成果、实验室\\
+  社团 / 招新 & 组织职位、负责活动、招新需求\\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+说明：场景模板只是\textbf{默认可见}；用户可为每个场景\textbf{逐字段勾选}是否对访客可见——自己登录后看到全部信息，访客只看被勾选的部分。
+
+\section{华科特色元素与合规}
+
+\begin{itemize}
+  \item 特色元素：\textbf{名片正面即华科经典场景 3D 建模}——校色（蓝）、梧桐、喻家山、主校区建筑剪影、\textbf{花花草草树树}等\textbf{风格化}设计（俯视可见二维码 + 昵称）。
+  \item \risk{合规风险}：官方校徽、校名、地标实拍图可能涉及授权，建议采用\textbf{原创风格化}呈现「华科主题」，避免直接套用官方标识。
+\end{itemize}
+
+\section{技术栈建议}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}l p{9.5cm}}
+  \toprule
+  层 & 选型\\
+  \midrule
+  前端 & Next.js + React Three Fiber + Three.js + Tailwind CSS\\
+  后端 & Next.js API Routes（或 Node + Nest/Express）\\
+  数据库 & PostgreSQL（MVP 可用 SQLite）\\
+  认证 & JWT（或 NextAuth）\\
+  简历类型识别 & 规则匹配（纯前端/后端逻辑，无外部依赖）\\
+  简历导出 & 3D 简历（交互）+ 常规 PDF（ATS 友好）：前端打印 / 服务端 LaTeX\\
+  扫描-分割 & YOLO-seg（ONNX / WebGPU 端侧）或 SAM2 → 中心实例 mask\\
+  扫描-几何 & image-to-3D API（Tripo / Meshy），单图够用近似\\
+  扫描-材质 & 中心裁剪 + 透视校正 → 纹理贴图\\
+  碰撞 / 重合预览 & three-mesh-bvh / 自研 AABB + OBB 相交检测\\
+  第一人称漫游 & PointerLockControls（桌面）+ 触屏拖拽 / 虚拟摇杆\\
+  部署 & Vercel 或自有服务器（需公网 URL 供评委体验）\\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\section{7 天 MVP 收敛（里程碑）}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}l l p{8.8cm}}
+  \toprule
+  时间 & 阶段 & 内容\\
+  \midrule
+  D1 & 选题 & 定方案、写 PRD、搭 GitHub 仓库结构\\
+  D2--3 & 账号与档案 & 注册登录、个人档案 CRUD、基础 + 场景字段\\
+  D4--5 & 3D 名片 + 展示台 & 正反面 + 场景切换、华科主题、翻转交互；扫描奖章 → 精确摆放 + 第一人称漫游\\
+  D6 & 简历 + 团队 + 分享 & 简历识别（主+次推荐）+ 3D/PDF 双形态、团队墙、二维码互存\\
+  D7 & 收尾 & 联调、公网部署、演示账号、README / PRD、提交（12/12 24:00）\\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\section{风险与应对}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}l p{9.8cm}}
+  \toprule
+  风险 & 应对\\
+  \midrule
+  3D 开发量大 & 先用现成 glTF 名片模型 + R3F，优先做「可翻转双面」，再逐项炫技\\
+  差异化不足 & 3D 降级为包装，主打智能简历识别 + 场景化隐私\\
+  校徽 / 校名合规 & 风格化原创设计，避免直接使用官方标识\\
+  隐私 & 明确隐私策略；手机号等敏感字段默认脱敏、可选填\\
+  范围蔓延 & 严格按「MVP 里程碑」砍需求，其余进 backlog\\
+  扫描精度 & 定位「够用近似」；失败降级预置几何；引导补拍；中心 mask 确认降低误扫\\
+  碰撞 / 漫游性能 & BVH 加速 + 仅对新建物件做相交；OBB 近似；漫游降级为旋转查看兜底\\
+  部署风险 & 提前一天部署 + 准备演示账号\\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\section{后续可扩展（非本周范围）}
+
+\begin{itemize}
+  \item 校园邮箱身份验证、用户自定义多档案。
+  \item LLM 智能简历推荐、更多简历模板。
+  \item 名片墙公开广场、实时交换互动（Track 02 加分项）。
+  \item 移动端 / 小程序。
+  \item 多视角摄影测量高精度扫描（精度升级，后置）。
+\end{itemize}
+
+\section{与比赛要求的对应}
+
+\begin{itemize}
+  \item 仓库结构（见 \texttt{00-比赛说明}）：\texttt{src/}（代码 + README 实现说明）、根 \texttt{README.md}（如何部署）、\texttt{product/}（PRD 文档 + 原型图）。
+  \item 作品版权归队伍所有；公开仓库仅用于评分代码结构。
+  \item 提交截止：\textbf{12 月 12 日 24:00} 前提交 GitHub 公开仓库链接。
+\end{itemize}
+
+\end{document}
