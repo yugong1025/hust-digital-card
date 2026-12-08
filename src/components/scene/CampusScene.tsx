@@ -172,31 +172,19 @@ export function CampusScene() {
         <meshStandardMaterial color="#5B9A63" flatShading roughness={0.9} />
       </mesh>
 
-      {/* 池塘（左） */}
-      <Pond position={[-1.4, 0, -0.2]} radius={1.0} leafTexture={leafTexture} />
+      {/* 池塘（左前方，独立自然池塘） */}
+      <Pond position={[-1.2, 0, 0.4]} rx={0.85} ry={0.52} leafTexture={leafTexture} />
 
-      {/* 踏石（通向亭子） */}
-      {[
-        [0.55, 0.1],
-        [0.3, -0.12],
-        [0.0, -0.34],
-      ].map(([x, z], i) => (
-        <mesh key={i} castShadow position={[x - 1.4, 0.05, z - 0.2]}>
-          <cylinderGeometry args={[0.07, 0.09, 0.06, 12]} />
-          <meshStandardMaterial color="#8F9188" roughness={0.85} />
-        </mesh>
-      ))}
-
-      {/* 亭子（池塘上，石台） */}
-      <Pavilion position={[-1.5, 0, -0.5]} />
+      {/* 亭子（左后方，独立陆地，与池塘分离） */}
+      <Pavilion position={[-1.9, 0, -1.15]} />
 
       {/* 校史馆（最后方、最高） */}
       <Museum position={[0.5, 0, -1.25]} />
 
       {/* 银杏树：疏植、不遮挡建筑 */}
-      <GinkgoTree position={[-2.0, 0, 0.45]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[-1.15, 0, 0.18]} scale={0.65} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[-1.25, 0, -1.7]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-2.35, 0, 0.2]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-2.2, 0, -0.5]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-1.3, 0, -1.75]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[2.0, 0, 0.45]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[1.9, 0, -0.25]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[2.15, 0, -1.6]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
