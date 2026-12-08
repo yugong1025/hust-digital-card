@@ -4,59 +4,60 @@ import { useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, GradientTexture } from "@react-three/drei";
 import { useRouter } from "next/navigation";
-import { DoubleSide, type Group } from "three";
+import type { Group } from "three";
 
-const CARD_W = 3;
-const CARD_H = 1.9;
+const BASE_W = 3;
+const BASE_D = 2.4;
 
 type Vec3 = [number, number, number];
 
-// 背景剪影（喻家山）
-function Mountain({
+// 梧桐树：树干（沿 z 立起）+ 低多边形树冠
+function ParasolTree({
   position,
-  rx,
-  ry,
-  opacity = 1,
-}: {
-  position: Vec3;
-  rx: number;
-  ry: number;
-  opacity?: number;
-}) {
-  return (
-    <mesh position={position} scale={[rx, ry, 0.22]}>
-      <sphereGeometry args={[0.5, 24, 16]} />
-      <meshBasicMaterial color="#12356B" transparent opacity={opacity} />
-    </mesh>
-  );
-}
-
-// 梧桐树
-function PlaneTree({
-  position,
+  shade = "#3E7D44",
   scale = 1,
-  autumn = false,
 }: {
   position: Vec3;
+  shade?: string;
   scale?: number;
-  autumn?: boolean;
 }) {
-  const canopy = autumn ? "#C9A227" : "#3E7D44";
   return (
     <group position={position} scale={scale}>
-      <mesh position={[0, 0.3, 0]}>
-        <cylinderGeometry args={[0.05, 0.09, 0.6, 8]} />
-        <meshStandardMaterial color="#7A5C43" />
+      <mesh position={[0, 0, 0.13]}>
+        <cylinderGeometry args={[0.02, 0.036, 0.26, 6]} />
+        <meshStandardMaterial color="#8A7A6A" />
       </mesh>
-      <mesh position={[0, 0.66, 0]} scale={[1, 0.82, 1]}>
-        <sphereGeometry args={[0.28, 16, 12]} />
-        <meshStandardMaterial color={canopy} />
+      <mesh position={[0, 0, 0.34]} scale={[1, 1, 0.78]}>
+        <icosahedronGeometry args={[0.15, 0]} />
+        <meshStandardMaterial color={shade} flatShading />
       </mesh>
     </group>
   );
 }
 
-// 红色钢架细梁
+// 喻家山（低多边形绿色山体）
+function Mountain({
+  position,
+  rx,
+  ry,
+  rz = 0.4,
+  color = "#4E8A57",
+}: {
+  position: Vec3;
+  rx: number;
+  ry: number;
+  rz?: number;
+  color?: string;
+}) {
+  return (
+    <mesh position={position} scale={[rx, ry, rz]}>
+      <icosahedronGeometry args={[0.5, 0]} />
+      <meshStandardMaterial color={color} flatShading />
+    </mesh>
+  );
+}
+
+// 细梁（红钢架）
 function Beam({
   position,
   size,
@@ -76,135 +77,79 @@ function Beam({
   );
 }
 
-// 校史馆：红砖两层楼 + 红色钢架拱（还原真实样貌）
-function HistoryMuseum({ position }: { position: Vec3 }) {
-  const brick = "#9A3B2A";
-  const roof = "#6E7278";
-  const window = "#E8ECF0";
-
+// 校史馆：红砖 + 红钢架拱 + 校徽
+function Museum({ position }: { position: Vec3 }) {
   return (
     <group position={position}>
-      {/* 主体建筑（红砖，两层） */}
-      <mesh position={[0, 0.28, 0]}>
-        <boxGeometry args={[1.4, 0.56, 0.3]} />
-        <meshStandardMaterial color={brick} />
+      {/* 主体红砖 */}
+      <mesh position={[0, 0, 0.27]}>
+        <boxGeometry args={[1.2, 0.24, 0.54]} />
+        <meshStandardMaterial color="#9A3B2A" />
       </mesh>
       {/* 灰瓦屋顶 */}
-      <mesh position={[0, 0.6, 0]}>
-        <boxGeometry args={[1.46, 0.09, 0.34]} />
-        <meshStandardMaterial color={roof} />
+      <mesh position={[0, 0, 0.57]}>
+        <boxGeometry args={[1.26, 0.28, 0.08]} />
+        <meshStandardMaterial color="#6E7278" />
       </mesh>
-
-      {/* 上排小窗 */}
-      {[-0.52, -0.26, 0, 0.26, 0.52].map((x) => (
-        <mesh key={`u${x}`} position={[x, 0.48, 0.151]}>
-          <planeGeometry args={[0.09, 0.07]} />
-          <meshBasicMaterial color={window} />
-        </mesh>
-      ))}
-      {/* 下排高窗 */}
-      {[-0.42, -0.14, 0.14, 0.42].map((x) => (
-        <mesh key={`l${x}`} position={[x, 0.16, 0.151]}>
-          <planeGeometry args={[0.11, 0.18]} />
-          <meshBasicMaterial color={window} />
+      {/* 窗户（前立面） */}
+      {[-0.4, -0.13, 0.13, 0.4].map((x) => (
+        <mesh key={x} position={[x, 0.125, 0.3]}>
+          <planeGeometry args={[0.1, 0.18]} />
+          <meshBasicMaterial color="#E8ECF0" />
         </mesh>
       ))}
       {/* 中央玻璃门 */}
-      <mesh position={[0, 0.08, 0.151]}>
-        <planeGeometry args={[0.2, 0.3]} />
+      <mesh position={[0, 0.125, 0.3]}>
+        <planeGeometry args={[0.18, 0.3]} />
         <meshBasicMaterial color="#BFCEDD" />
       </mesh>
 
-      {/* 红色钢架拱（建筑前方） */}
-      <group position={[0, 0, 0.2]}>
-        {/* 中央门柱 */}
-        <Beam position={[-0.16, 0.37, 0]} size={[0.03, 0.74, 0.03]} />
-        <Beam position={[0.16, 0.37, 0]} size={[0.03, 0.74, 0.03]} />
-        {/* 门楣横梁 */}
-        <Beam position={[0, 0.74, 0]} size={[0.35, 0.03, 0.03]} />
-        {/* 山墙尖顶（两根斜梁） */}
-        <Beam position={[-0.08, 0.84, 0]} size={[0.26, 0.03, 0.03]} rotation={[0, 0, 0.93]} />
-        <Beam position={[0.08, 0.84, 0]} size={[0.26, 0.03, 0.03]} rotation={[0, 0, -0.93]} />
-        {/* 两侧立柱 */}
-        <Beam position={[-0.42, 0.31, 0]} size={[0.03, 0.62, 0.03]} />
-        <Beam position={[-0.64, 0.25, 0]} size={[0.03, 0.5, 0.03]} />
-        <Beam position={[0.42, 0.31, 0]} size={[0.03, 0.62, 0.03]} />
-        <Beam position={[0.64, 0.25, 0]} size={[0.03, 0.5, 0.03]} />
-        {/* 斜撑（侧柱顶 → 中央） */}
-        <Beam position={[-0.29, 0.52, 0]} size={[0.3, 0.03, 0.03]} rotation={[0, 0, -0.5]} />
-        <Beam position={[0.29, 0.52, 0]} size={[0.3, 0.03, 0.03]} rotation={[0, 0, 0.5]} />
+      {/* 红钢架拱（前侧，x-z 平面） */}
+      <group position={[0, 0.13, 0]}>
+        <Beam position={[-0.16, 0, 0.32]} size={[0.03, 0.03, 0.64]} />
+        <Beam position={[0.16, 0, 0.32]} size={[0.03, 0.03, 0.64]} />
+        <Beam position={[0, 0, 0.64]} size={[0.35, 0.03, 0.03]} />
+        <Beam position={[-0.08, 0, 0.74]} size={[0.22, 0.03, 0.03]} rotation={[0, -0.78, 0]} />
+        <Beam position={[0.08, 0, 0.74]} size={[0.22, 0.03, 0.03]} rotation={[0, 0.78, 0]} />
 
         {/* 圆形校徽 */}
-        <mesh position={[0, 0.98, 0.02]}>
-          <circleGeometry args={[0.11, 24]} />
+        <mesh position={[0, 0.01, 0.84]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.1, 20]} />
           <meshBasicMaterial color="#1E4FD8" />
         </mesh>
-        <mesh position={[0, 0.98, 0.025]}>
-          <circleGeometry args={[0.075, 24]} />
+        <mesh position={[0, 0.02, 0.84]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.07, 20]} />
           <meshBasicMaterial color="#FFFFFF" />
         </mesh>
-
-        {/* 竖排校名（示意，白色方块列） */}
-        {[0.3, 0.2, 0.1].map((y, i) => (
-          <mesh key={`sl${i}`} position={[-0.16, y, 0.02]}>
-            <planeGeometry args={[0.07, 0.07]} />
-            <meshBasicMaterial color="#FFFFFF" />
-          </mesh>
-        ))}
-        {[0.3, 0.2, 0.1].map((y, i) => (
-          <mesh key={`sr${i}`} position={[0.16, y, 0.02]}>
-            <planeGeometry args={[0.07, 0.07]} />
-            <meshBasicMaterial color="#FFFFFF" />
-          </mesh>
-        ))}
       </group>
     </group>
   );
 }
 
-// 南大门：棕色纪念碑石牌 + 旗杆红旗 + 白色雕像（简化）
-function SouthGate({ position }: { position: Vec3 }) {
+// 云
+function Cloud({ position, scale = 1 }: { position: Vec3; scale?: number }) {
   return (
-    <group position={position}>
-      {/* 纪念碑石牌 */}
-      <mesh position={[0, 0.09, 0]}>
-        <boxGeometry args={[0.9, 0.16, 0.1]} />
-        <meshStandardMaterial color="#8B5A3C" />
+    <group position={position} scale={scale}>
+      <mesh position={[0, 0, 0]} scale={[1.4, 0.7, 0.35]}>
+        <icosahedronGeometry args={[0.1, 0]} />
+        <meshStandardMaterial color="#FFFFFF" />
       </mesh>
-      {/* 金色校名（示意） */}
-      <mesh position={[0, 0.1, 0.052]}>
-        <planeGeometry args={[0.56, 0.05]} />
-        <meshBasicMaterial color="#D9B44A" />
-      </mesh>
-
-      {/* 旗杆 */}
-      <mesh position={[0.6, 0.3, -0.02]}>
-        <cylinderGeometry args={[0.012, 0.012, 0.6, 8]} />
-        <meshStandardMaterial color="#C9CDD3" />
-      </mesh>
-      {/* 红旗 */}
-      <mesh position={[0.69, 0.52, -0.02]}>
-        <planeGeometry args={[0.17, 0.11]} />
-        <meshBasicMaterial color="#D32F2F" side={DoubleSide} />
-      </mesh>
-
-      {/* 白色雕像（简化，纪念碑后方） */}
-      <group position={[0, 0.32, -0.1]}>
-        <mesh position={[0, 0.05, 0]}>
-          <cylinderGeometry args={[0.06, 0.08, 0.1, 12]} />
-          <meshStandardMaterial color="#F5F5F0" />
-        </mesh>
-        <mesh position={[0, 0.16, 0]}>
-          <cylinderGeometry args={[0.035, 0.045, 0.14, 12]} />
-          <meshStandardMaterial color="#F5F5F0" />
-        </mesh>
-        <mesh position={[0, 0.27, 0]}>
-          <sphereGeometry args={[0.03, 12, 10]} />
-          <meshStandardMaterial color="#F5F5F0" />
-        </mesh>
-      </group>
     </group>
   );
+}
+
+// 生成梧桐树林（网格排布，未来可映射二维码）
+const TREE_SHADES = ["#2F6B3A", "#3E7D44", "#4E8A57", "#2F6B3A", "#3E7D44", "#4E8A57"];
+const trees: { x: number; y: number; shade: string; scale: number }[] = [];
+for (let row = 0; row < 3; row++) {
+  for (let col = 0; col < 6; col++) {
+    trees.push({
+      x: -0.9 + col * 0.36,
+      y: 0.35 + row * 0.34,
+      shade: TREE_SHADES[(row * 6 + col) % TREE_SHADES.length],
+      scale: 0.9 + ((row * 6 + col) % 3) * 0.08,
+    });
+  }
 }
 
 function Card({ flipped, onFlip }: { flipped: boolean; onFlip: () => void }) {
@@ -217,7 +162,7 @@ function Card({ flipped, onFlip }: { flipped: boolean; onFlip: () => void }) {
 
   useFrame(() => {
     if (group.current) {
-      group.current.rotation.y += (target.current - group.current.rotation.y) * 0.12;
+      group.current.rotation.x += (target.current - group.current.rotation.x) * 0.12;
     }
   });
 
@@ -229,38 +174,44 @@ function Card({ flipped, onFlip }: { flipped: boolean; onFlip: () => void }) {
         onFlip();
       }}
     >
-      {/* 背景天空（校色蓝渐变） */}
-      <mesh>
-        <planeGeometry args={[CARD_W, CARD_H]} />
+      {/* 草坪底座（纸张，x-y 平面） */}
+      <mesh position={[0, 0, -0.01]}>
+        <planeGeometry args={[BASE_W, BASE_D]} />
+        <meshStandardMaterial color="#6FA84F" />
+      </mesh>
+
+      {/* 天空背景（远侧竖立，x-z 平面） */}
+      <mesh position={[0, -1.35, 0.85]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[3.6, 1.9]} />
         <meshBasicMaterial>
           <GradientTexture
-            stops={[0, 0.55, 1]}
+            stops={[0, 0.6, 1]}
             colors={["#0B2A6B", "#2F6FED", "#8EC5FC"]}
             size={512}
           />
         </meshBasicMaterial>
       </mesh>
 
-      {/* 喻家山背景剪影 */}
-      <Mountain position={[-0.6, 0.08, 0.03]} rx={1.8} ry={0.55} opacity={0.85} />
-      <Mountain position={[0.3, 0.0, 0.03]} rx={1.6} ry={0.6} opacity={0.7} />
-      <Mountain position={[1.05, 0.05, 0.03]} rx={1.2} ry={0.5} opacity={0.6} />
+      {/* 云 */}
+      <Cloud position={[-1.0, -1.05, 1.25]} scale={1} />
+      <Cloud position={[0.7, -1.15, 1.4]} scale={0.7} />
 
-      {/* 校史馆（主景，立在纸面） */}
-      <HistoryMuseum position={[0, -0.85, 0.12]} />
+      {/* 喻家山（背景） */}
+      <Mountain position={[-0.9, -0.75, 0.18]} rx={1.6} ry={0.5} rz={0.42} />
+      <Mountain position={[0.1, -0.85, 0.16]} rx={1.8} ry={0.55} rz={0.45} color="#4E8A57" />
+      <Mountain position={[1.1, -0.72, 0.15]} rx={1.3} ry={0.45} rz={0.38} color="#5B9A63" />
 
-      {/* 南大门（前景入口） */}
-      <SouthGate position={[0, -0.92, 0.42]} />
+      {/* 校史馆（中景，唯一建筑） */}
+      <Museum position={[0, -0.28, 0]} />
 
-      {/* 梧桐树（前景夹道） */}
-      <PlaneTree position={[-1.3, -0.85, 0.4]} scale={0.95} />
-      <PlaneTree position={[-0.95, -0.88, 0.45]} scale={0.7} autumn />
-      <PlaneTree position={[0.95, -0.88, 0.45]} scale={0.72} />
-      <PlaneTree position={[1.3, -0.85, 0.4]} scale={0.95} autumn />
+      {/* 梧桐树林（前景，沿 z 立起） */}
+      {trees.map((t, i) => (
+        <ParasolTree key={i} position={[t.x, t.y, 0]} shade={t.shade} scale={t.scale} />
+      ))}
 
-      {/* 背面：浅色展示台占位 */}
-      <mesh rotation={[0, Math.PI, 0]} position={[0, 0, -0.02]}>
-        <planeGeometry args={[CARD_W, CARD_H]} />
+      {/* 背面（展示台占位，翻转后朝上） */}
+      <mesh position={[0, 0, -0.06]} rotation={[Math.PI, 0, 0]}>
+        <planeGeometry args={[BASE_W, BASE_D]} />
         <meshStandardMaterial color="#E9F0FE" />
       </mesh>
     </group>
@@ -273,23 +224,20 @@ export default function FlipCard() {
 
   return (
     <div className="relative h-full w-full">
-      <Canvas camera={{ position: [0.9, 0.6, 4.4], fov: 45 }}>
-        <ambientLight intensity={0.6} />
-        <directionalLight position={[3, 5, 4]} intensity={1.3} />
-        <directionalLight position={[-3, 2, 3]} intensity={0.35} color="#BFD8FF" />
+      <Canvas camera={{ position: [2.4, 3.2, 2.9], fov: 42 }}>
+        <color attach="background" args={["#A9CDEF"]} />
+        <ambientLight intensity={0.65} />
+        <directionalLight position={[3, 4, 5]} intensity={1.3} />
+        <directionalLight position={[-2, 1, 2]} intensity={0.35} color="#BFD8FF" />
         <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
-        <OrbitControls enablePan={false} target={[0, -0.08, 0]} />
+        <OrbitControls enablePan={false} target={[0, 0, 0.15]} />
       </Canvas>
 
-      {/* 正面：昵称 + 二维码占位 */}
+      {/* 昵称（正面左上角提示） */}
       {!flipped && (
         <div className="pointer-events-none absolute inset-0">
-          <div className="absolute left-1/2 top-[22%] -translate-x-1/2 select-none whitespace-nowrap text-lg font-semibold text-white drop-shadow">
+          <div className="absolute left-6 top-6 select-none whitespace-nowrap rounded-full bg-black/40 px-4 py-2 text-sm font-semibold text-white">
             华科学子 · 昵称
-          </div>
-          <div className="absolute bottom-[20%] right-[22%] flex flex-col items-center gap-1">
-            <div className="h-16 w-16 rounded bg-white" />
-            <div className="whitespace-nowrap text-[10px] text-white/90">二维码占位</div>
           </div>
         </div>
       )}
