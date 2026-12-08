@@ -37,7 +37,7 @@ export const SEASONS = {
     fogFar: 14,
     sunColor: "#FFD9A0",
     sunIntensity: 2.4,
-    sunPosition: [-4, 3, 6] as [number, number, number],
+    sunPosition: [-4, 5, 2] as [number, number, number],
     ambientIntensity: 0.32,
     groundColor: "#B8A45E",
     groundColor2: "#A28E4A",

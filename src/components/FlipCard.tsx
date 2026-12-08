@@ -34,7 +34,7 @@ function Card({ flipped, onFlip }: { flipped: boolean; onFlip: () => void }) {
     >
       <CampusScene />
       {/* 背面（翻转后朝上，展示台占位） */}
-      <mesh position={[0, 0, -0.06]} rotation={[Math.PI, 0, 0]}>
+      <mesh position={[0, -0.06, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[5, 3.4]} />
         <meshStandardMaterial color="#E9F0FE" roughness={0.9} />
       </mesh>
@@ -48,10 +48,10 @@ export default function FlipCard() {
 
   return (
     <div className="relative h-full w-full">
-      <Canvas shadows camera={{ position: [3.4, 4.2, 3.4], fov: 40 }}>
+      <Canvas shadows camera={{ position: [3, 2.2, 5.5], fov: 40 }}>
         <color attach="background" args={[config.skyColor]} />
         <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
-        <OrbitControls enablePan={false} target={[0, 0, 0.3]} />
+        <OrbitControls enablePan={false} target={[0, 0.4, 0]} />
       </Canvas>
 
       {/* 昵称（正面左上角） */}

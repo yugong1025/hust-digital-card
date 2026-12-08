@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 const LEAF_COUNT = 260;
 
-// 银杏树：锥形树干 + 扇形叶冠（InstancedMesh，沿 z 轴立起）
+// 银杏树（y-up）：锥形树干沿 y 立起 + 扇形叶冠
 export function GinkgoTree({
   position,
   scale = 1,
@@ -30,8 +30,8 @@ export function GinkgoTree({
       const r = Math.cbrt(Math.random()) * 0.55;
       dummy.position.set(
         r * Math.sin(phi) * Math.cos(theta) * 1.2,
-        r * Math.sin(phi) * Math.sin(theta) * 1.0,
         r * Math.cos(phi) * 0.72 + 0.62,
+        r * Math.sin(phi) * Math.sin(theta) * 1.0,
       );
       dummy.rotation.set(
         Math.random() * Math.PI,
@@ -51,17 +51,17 @@ export function GinkgoTree({
 
   return (
     <group position={position} scale={scale}>
-      {/* 树干（锥形，沿 z 立起） */}
-      <mesh castShadow rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.3]}>
+      {/* 树干（沿 y） */}
+      <mesh castShadow position={[0, 0.3, 0]}>
         <cylinderGeometry args={[0.04, 0.1, 0.6, 8]} />
         <meshStandardMaterial color="#6B4F35" roughness={0.9} />
       </mesh>
       {/* 侧枝 */}
-      <mesh castShadow rotation={[Math.PI / 2 - 0.7, 0, 0]} position={[0.12, 0.05, 0.44]}>
+      <mesh castShadow position={[0.12, 0.44, 0.05]} rotation={[0, 0, -0.7]}>
         <cylinderGeometry args={[0.018, 0.036, 0.4, 6]} />
         <meshStandardMaterial color="#6B4F35" roughness={0.9} />
       </mesh>
-      <mesh castShadow rotation={[Math.PI / 2 + 0.6, 0, 0.15]} position={[-0.1, -0.04, 0.42]}>
+      <mesh castShadow position={[-0.1, 0.42, -0.04]} rotation={[0, 0, 0.6]}>
         <cylinderGeometry args={[0.018, 0.034, 0.38, 6]} />
         <meshStandardMaterial color="#6B4F35" roughness={0.9} />
       </mesh>

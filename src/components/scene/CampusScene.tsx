@@ -12,7 +12,7 @@ import { Pavilion } from "./Pavilion";
 
 const config = SEASONS[DEFAULT_SEASON];
 
-// 飘落银杏叶（InstancedMesh 动画）
+// 飘落银杏叶（-y 下落）
 function FallingLeaves({
   count,
   texture,
@@ -20,7 +20,7 @@ function FallingLeaves({
 }: {
   count: number;
   texture: THREE.Texture;
-  bounds: { x: number; y: number; z: number };
+  bounds: { x: number; z: number; y: number };
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
@@ -28,11 +28,11 @@ function FallingLeaves({
     () =>
       Array.from({ length: count }, () => ({
         x: (Math.random() * 2 - 1) * bounds.x,
-        y: (Math.random() * 2 - 1) * bounds.y,
-        z: Math.random() * bounds.z,
+        z: (Math.random() * 2 - 1) * bounds.z,
+        y: Math.random() * bounds.y,
         vx: (Math.random() - 0.5) * 0.3,
-        vy: (Math.random() - 0.5) * 0.3,
-        vz: -(0.2 + Math.random() * 0.35),
+        vz: (Math.random() - 0.5) * 0.3,
+        vy: -(0.2 + Math.random() * 0.35),
         rx: Math.random() * Math.PI * 2,
         rz: Math.random() * Math.PI * 2,
         vr: (Math.random() - 0.5) * 2.5,
@@ -47,15 +47,15 @@ function FallingLeaves({
     const t = state.clock.elapsedTime;
     for (let i = 0; i < count; i++) {
       const d = data[i];
-      d.z += d.vz * delta;
-      d.x += d.vx * delta + Math.sin(t * 1.5 + d.phase) * 0.0012;
       d.y += d.vy * delta;
+      d.x += d.vx * delta + Math.sin(t * 1.5 + d.phase) * 0.0012;
+      d.z += d.vz * delta;
       d.rx += d.vr * delta;
       d.rz += d.vr * delta;
-      if (d.z < 0.04) {
-        d.z = bounds.z;
+      if (d.y < 0.04) {
+        d.y = bounds.y;
         d.x = (Math.random() * 2 - 1) * bounds.x;
-        d.y = (Math.random() * 2 - 1) * bounds.y;
+        d.z = (Math.random() * 2 - 1) * bounds.z;
       }
       dummy.position.set(d.x, d.y, d.z);
       dummy.rotation.set(d.rx, 0, d.rz);
@@ -80,7 +80,7 @@ function FallingLeaves({
   );
 }
 
-// 地面散落落叶
+// 地面散落落叶（平躺草坪）
 function GroundLeaves({
   count,
   texture,
@@ -88,7 +88,7 @@ function GroundLeaves({
 }: {
   count: number;
   texture: THREE.Texture;
-  bounds: { x: number; y: number };
+  bounds: { x: number; z: number };
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
@@ -96,8 +96,8 @@ function GroundLeaves({
     const m = ref.current;
     if (!m) return;
     for (let i = 0; i < count; i++) {
-      dummy.position.set((Math.random() * 2 - 1) * bounds.x, (Math.random() * 2 - 1) * bounds.y, 0.035);
-      dummy.rotation.set(0, 0, Math.random() * Math.PI * 2);
+      dummy.position.set((Math.random() * 2 - 1) * bounds.x, 0.035, (Math.random() * 2 - 1) * bounds.z);
+      dummy.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
       dummy.scale.setScalar(0.5 + Math.random() * 0.6);
       dummy.updateMatrix();
       m.setMatrixAt(i, dummy.matrix);
@@ -119,7 +119,12 @@ function GroundLeaves({
 }
 
 // 水上漂浮落叶
-function PondLeaves({ count, texture, position, radius }: {
+function PondLeaves({
+  count,
+  texture,
+  position,
+  radius,
+}: {
   count: number;
   texture: THREE.Texture;
   position: [number, number, number];
@@ -133,8 +138,8 @@ function PondLeaves({ count, texture, position, radius }: {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.sqrt(Math.random()) * radius * 0.8;
-      dummy.position.set(position[0] + Math.cos(a) * r, position[1] + Math.sin(a) * r, 0.045);
-      dummy.rotation.set(0, 0, Math.random() * Math.PI * 2);
+      dummy.position.set(position[0] + Math.cos(a) * r, 0.045, position[2] + Math.sin(a) * r);
+      dummy.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
       dummy.scale.setScalar(0.5 + Math.random() * 0.4);
       dummy.updateMatrix();
       m.setMatrixAt(i, dummy.matrix);
@@ -180,30 +185,41 @@ export function CampusScene() {
       />
       <fog attach="fog" args={[config.fogColor, config.fogNear, config.fogFar]} />
 
-      {/* 草坪底座（秋季色调） */}
+      {/* 草坪底座（水平，y=0） */}
       <mesh receiveShadow position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[5, 3.4]} />
         <meshStandardMaterial color={config.groundColor} roughness={0.95} />
       </mesh>
-      {/* 草坪色斑（增强真实感） */}
-      <mesh receiveShadow position={[-0.8, 0.5, 0.005]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh receiveShadow position={[-0.8, 0.005, 0.5]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.9, 20]} />
         <meshStandardMaterial color={config.groundColor2} roughness={0.95} transparent opacity={0.5} />
       </mesh>
-      <mesh receiveShadow position={[1.3, -0.6, 0.005]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh receiveShadow position={[1.3, 0.005, -0.6]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[1.1, 20]} />
         <meshStandardMaterial color={config.groundColor2} roughness={0.95} transparent opacity={0.4} />
       </mesh>
 
+      {/* 喻家山（背景） */}
+      <mesh position={[-0.9, 0.16, -1.7]} scale={[1.6, 0.4, 0.5]}>
+        <icosahedronGeometry args={[0.5, 0]} />
+        <meshStandardMaterial color="#4E8A57" flatShading roughness={0.9} />
+      </mesh>
+      <mesh position={[0.1, 0.14, -1.8]} scale={[1.8, 0.42, 0.55]}>
+        <icosahedronGeometry args={[0.5, 0]} />
+        <meshStandardMaterial color="#4E8A57" flatShading roughness={0.9} />
+      </mesh>
+      <mesh position={[1.1, 0.15, -1.7]} scale={[1.3, 0.38, 0.45]}>
+        <icosahedronGeometry args={[0.5, 0]} />
+        <meshStandardMaterial color="#5B9A63" flatShading roughness={0.9} />
+      </mesh>
+
       {/* 池塘（左） */}
-      <group position={[-1.5, -0.3, 0]}>
-        {/* 塘底（深色） */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0.005]}>
+      <group position={[-1.5, 0, -0.3]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
           <circleGeometry args={[0.62, 24]} />
           <meshStandardMaterial color="#4A5A52" roughness={0.9} />
         </mesh>
-        {/* 水面（真实反射 + 波纹模糊） */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0.035]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.035, 0]}>
           <circleGeometry args={[0.56, 24]} />
           <MeshReflectorMaterial
             blur={[300, 100]}
@@ -217,14 +233,13 @@ export function CampusScene() {
             mirror={0.6}
           />
         </mesh>
-        {/* 踏石（通向亭子） */}
         {[
           [0.2, 0.35],
           [0.02, 0.12],
           [-0.18, -0.1],
           [-0.34, -0.3],
-        ].map(([x, y], i) => (
-          <mesh key={i} castShadow position={[x, y, 0.05]}>
+        ].map(([x, z], i) => (
+          <mesh key={i} castShadow position={[x, 0.05, z]}>
             <cylinderGeometry args={[0.07, 0.09, 0.06, 12]} />
             <meshStandardMaterial color="#8F9188" roughness={0.85} />
           </mesh>
@@ -233,28 +248,28 @@ export function CampusScene() {
       </group>
 
       {/* 亭子（池塘左后） */}
-      <Pavilion position={[-1.55, -0.72, 0]} />
+      <Pavilion position={[-1.6, 0, -0.75]} />
 
       {/* 校史馆（最后方、最高） */}
-      <Museum position={[0.55, -1.25, 0]} />
+      <Museum position={[0.55, 0, -1.3]} />
 
       {/* 银杏树：池塘周边 */}
-      <GinkgoTree position={[-0.95, 0.22, 0]} scale={1.05} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[-2.1, -0.4, 0]} scale={0.85} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[-1.25, -0.95, 0]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-0.95, 0, 0.3]} scale={1.05} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-2.1, 0, -0.4]} scale={0.85} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-1.25, 0, -1.0]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
 
       {/* 银杏树：右侧 */}
-      <GinkgoTree position={[1.4, -0.5, 0]} scale={1.1} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[1.85, 0.15, 0]} scale={0.85} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[1.5, 0.72, 0]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[1.4, 0, -0.5]} scale={1.1} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[1.85, 0, 0.15]} scale={0.85} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[1.5, 0, 0.72]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
 
       {/* 校史馆两侧树 */}
-      <GinkgoTree position={[-0.35, -1.5, 0]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[1.5, -1.45, 0]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-0.35, 0, -1.6]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[1.5, 0, -1.5]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
 
       {/* 落叶系统 */}
-      <FallingLeaves count={60} texture={leafTexture} bounds={{ x: 2.4, y: 1.6, z: 1.8 }} />
-      <GroundLeaves count={90} texture={leafTexture} bounds={{ x: 2.3, y: 1.5 }} />
+      <FallingLeaves count={60} texture={leafTexture} bounds={{ x: 2.4, z: 1.6, y: 1.8 }} />
+      <GroundLeaves count={90} texture={leafTexture} bounds={{ x: 2.3, z: 1.5 }} />
     </group>
   );
 }
