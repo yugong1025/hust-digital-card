@@ -18,6 +18,7 @@ import {
 import * as THREE from "three";
 import type { Group } from "three";
 import { CampusScene } from "./scene/CampusScene";
+import { createGinkgoLeafTexture } from "./scene/leafTexture";
 import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
 
 const config = SEASONS[DEFAULT_SEASON];
@@ -128,6 +129,74 @@ function WalkControls({ controls }: { controls: React.RefObject<unknown> }) {
   return null;
 }
 
+// 漫游落叶环：环绕相机，近环大（贴近镜头）、远环小（飘远成同心圆环）
+function WalkLeaves({ texture, count = 160 }: { texture: THREE.Texture; count?: number }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const data = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => {
+        const ring = i % 3; // 0 近 / 1 中 / 2 远
+        const radius =
+          ring === 0 ? 0.6 + Math.random() * 0.7 : ring === 1 ? 1.6 + Math.random() * 1.0 : 3.0 + Math.random() * 2.2;
+        const scale =
+          ring === 0 ? 1.9 + Math.random() * 0.8 : ring === 1 ? 1.0 + Math.random() * 0.5 : 0.4 + Math.random() * 0.3;
+        return {
+          angle: Math.random() * Math.PI * 2,
+          radius,
+          scale,
+          height: 1 + Math.random() * 4,
+          fallSpeed: 0.35 + Math.random() * 0.55,
+          drift: (Math.random() - 0.5) * 0.25,
+          spin: Math.random() * Math.PI * 2,
+          spinSpeed: (Math.random() - 0.5) * 3.5,
+        };
+      }),
+    [count],
+  );
+
+  useFrame((state, delta) => {
+    const m = ref.current;
+    if (!m) return;
+    const cam = state.camera;
+    for (let i = 0; i < count; i++) {
+      const d = data[i];
+      d.height -= d.fallSpeed * delta;
+      d.angle += d.drift * delta;
+      d.spin += d.spinSpeed * delta;
+      if (d.height < 0.15) {
+        d.height = 3 + Math.random() * 2.5;
+        d.angle = Math.random() * Math.PI * 2;
+      }
+      dummy.position.set(
+        cam.position.x + Math.cos(d.angle) * d.radius,
+        cam.position.y + d.height,
+        cam.position.z + Math.sin(d.angle) * d.radius,
+      );
+      dummy.lookAt(cam.position);
+      dummy.rotateZ(d.spin);
+      dummy.scale.setScalar(d.scale);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, count]}>
+      <planeGeometry args={[0.18, 0.18]} />
+      <meshStandardMaterial
+        map={texture}
+        transparent
+        alphaTest={0.3}
+        side={THREE.DoubleSide}
+        roughness={0.7}
+        depthWrite={false}
+      />
+    </instancedMesh>
+  );
+}
+
 type Status = "idle" | "scanning" | "loading" | "done" | "error";
 type Mode = "orbit" | "walk";
 type TransformMode = "translate" | "rotate" | "scale";
@@ -202,6 +271,12 @@ export default function FlipCard() {
   const plRef = useRef<React.ElementRef<typeof PointerLockControls>>(null);
   const placementRef = useRef<Group | null>(null);
   const dragStart = useRef<TransformState>(DEFAULT_TRANSFORM);
+  const [walkLeafTexture, setWalkLeafTexture] = useState<THREE.Texture | null>(null);
+
+  // 客户端懒创建落叶纹理（SSR 无 document）
+  useEffect(() => {
+    setWalkLeafTexture(createGinkgoLeafTexture("#E8B52A"));
+  }, []);
 
   // 视角切换
   useEffect(() => {
@@ -334,6 +409,7 @@ export default function FlipCard() {
           <PointerLockControls ref={plRef} />
         )}
         {mode === "walk" && <WalkControls controls={plRef} />}
+        {mode === "walk" && walkLeafTexture && <WalkLeaves texture={walkLeafTexture} />}
       </Canvas>
 
       {/* 正面：昵称 + 视角切换 */}
