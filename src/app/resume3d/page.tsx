@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import { mockResume } from "@/lib/resume";
+import { mockResume } from "@/lib/mockResume";
 import ShareButton from "@/components/ShareButton";
 
 type SectionKey = "experiences" | "education" | "skills" | "projects";

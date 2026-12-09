@@ -1,0 +1,37 @@
+// 任务 2：账号 + 档案（文档第 109-126 行示例 schema，两处小改见交付说明）
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  password  String // scrypt 哈希（salt:hash），绝不存明文
+  createdAt DateTime  @default(now())
+  profiles  Profile[]
+  resume    Resume?
+}
+
+model Profile {
+  id      String  @id @default(cuid())
+  userId  String  @unique // 一人一份档案（文档示例为一对多，MVP 收敛为一对一）
+  user    User    @relation(fields: [userId], references: [id])
+  name    String
+  college String? // 学院
+  major   String? // 专业
+  intro   String? // 一句话介绍
+}
+
+// 任务 3：简历素材（经历/技能/教育/项目），JSON 字符串存 SQLite
+model Resume {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  data      String // JSON: { experiences, skills, education, projects }
+  updatedAt DateTime @updatedAt
+}

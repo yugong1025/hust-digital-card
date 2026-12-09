@@ -25,3 +25,5 @@ Thumbs.db
 
 # 验收截图
 _shots/
+*.db
+prisma/dev.db
