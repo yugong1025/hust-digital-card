@@ -71,7 +71,25 @@ export function Pond({
   leafTexture: THREE.Texture;
 }) {
   const shape = useMemo(() => createPondShape(rx, ry), [rx, ry]);
-  const waterGeom = useMemo(() => new THREE.ShapeGeometry(shape, 48), [shape]);
+  const waterGeom = useMemo(() => {
+    const g = new THREE.ShapeGeometry(shape, 48);
+    const pos = g.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const shallow = new THREE.Color("#7FB8B4"); // 浅水（岸边，偏青）
+    const deep = new THREE.Color("#2E5664"); // 深水（中央，偏深蓝绿）
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getY(i);
+      const d = Math.sqrt(x * x + z * z);
+      const t = Math.min(1, d / 0.78); // 0=中心, 1=岸边
+      const c = deep.clone().lerp(shallow, t);
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+  }, [shape]);
   const bedGeom = useMemo(() => new THREE.ShapeGeometry(shape, 48), [shape]);
 
   return (
@@ -83,17 +101,17 @@ export function Pond({
       {/* 水面（浅蓝绿，反射） */}
       <mesh geometry={waterGeom} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
         <MeshReflectorMaterial
-          blur={[400, 100]}
+          blur={[300, 80]}
           resolution={1024}
-          mixBlur={0.7}
-          mixStrength={2.2}
-          roughness={0.18}
+          mixBlur={0.8}
+          mixStrength={3}
+          roughness={0.25}
           depthScale={1.2}
           minDepthThreshold={0.4}
           maxDepthThreshold={1.4}
-          color="#3E7E8E"
-          metalness={0.1}
-          mirror={0.6}
+          vertexColors
+          metalness={0.08}
+          mirror={0.78}
         />
       </mesh>
 

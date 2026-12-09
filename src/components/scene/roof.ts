@@ -46,16 +46,26 @@ export function buildRoofTileMatrices(
       const v = vStart + ((row + 0.5) / rows) * vRange;
       for (let col = 0; col < cols; col++) {
         const u = (col + 0.5) / cols;
+        const k = face * rows * cols + row * cols + col;
+        const j1 = hash01(k * 7.3 + 1.1);
+        const j2 = hash01(k * 13.7 + 5.3);
+        const j3 = hash01(k * 17.9 + 11.9);
+
         const basePt = new THREE.Vector3().lerpVectors(b0, b1, u);
         const pos = new THREE.Vector3().lerpVectors(apex, basePt, v);
-        pos.addScaledVector(normal, 0.006); // 略浮于坡面，避免 z-fighting
+        pos.addScaledVector(normal, 0.006 + j1 * 0.007); // 法向微浮（自然高差）
+        pos.addScaledVector(uAxis, (j2 - 0.5) * 0.009); // 切向微偏移
 
         const vAxis = new THREE.Vector3().subVectors(apex, basePt).normalize(); // 坡向（底→顶）
         const negU = uAxis.clone().negate();
 
         dummy.position.copy(pos);
         dummy.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(normal, vAxis, negU));
-        dummy.scale.set(tileRiseScale, tileD, tileW);
+        dummy.scale.set(
+          tileRiseScale * (0.96 + j3 * 0.08),
+          tileD,
+          tileW * (0.97 + j1 * 0.06),
+        );
         dummy.updateMatrix();
         matrices.push(dummy.matrix.clone());
       }
@@ -106,9 +116,16 @@ export function buildRafterMatrices(count: number, innerR: number, outerR: numbe
   return matrices;
 }
 
-// 瓦片颜色：暖陶土色 + 轻微逐片变化
+// 确定性伪随机哈希 → [0,1)，用于瓦片自然微变（位置/缩放/颜色）
+function hash01(n: number): number {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+// 瓦片颜色：暖陶土色 + 逐片明暗/饱和变化（自然老化感）
 export function tileColor(i: number): THREE.Color {
   const base = new THREE.Color("#B5672A");
-  const n = Math.sin(i * 12.9898) * 0.5 + 0.5; // 确定性伪随机 [0,1]
-  return base.clone().offsetHSL((n - 0.5) * 0.02, (n - 0.5) * 0.03, (n - 0.5) * 0.05);
+  const n = hash01(i * 12.9898);
+  const m = hash01(i * 78.233 + 7.1);
+  return base.clone().offsetHSL((n - 0.5) * 0.03, (m - 0.5) * 0.06, (n - 0.5) * 0.12);
 }
