@@ -4,90 +4,154 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { terrainHeight, inPond } from "./terrain";
 
-const GRASS_COUNT = 30000; // 稀疏草叶（少量细节，主体靠地表材质）
-const GROUND_W = 5;
-const GROUND_D = 3.4;
-
-// 二维码花田（右下角正方形）
-const QR_REGION = { cx: 1.3, cz: 0.85, size: 1.1 };
-
 export type QrGrid = (0 | 1)[][];
 
-// 低矮草叶：十字交叉的两个薄三角形（高约 3.5cm 换算）
-function createGrassGeometry(): THREE.BufferGeometry {
-  const w = 0.006;
-  const h = 0.035;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute(
-    "position",
-    new THREE.BufferAttribute(
-      new Float32Array([-w, 0, 0, w, 0, 0, 0, h, 0, 0, 0, -w, 0, 0, w, 0, h, 0]),
-      3,
-    ),
-  );
-  g.computeVertexNormals();
-  return g;
+// 二维码花田（右下角）
+const QR_REGION = { cx: 1.3, cz: 0.85, size: 1.1 };
+
+// 样板区域：右侧前景空旷草坪
+const SAMPLE_REGION = { x0: 0.7, x1: 2.3, z0: 0.2, z1: 1.6 };
+
+// 固定随机种子（刷新布局不变）
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-function createFlowerPetalGeometry(): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const cx = Math.cos(a) * 0.03;
-    const cy = Math.sin(a) * 0.03;
-    shape.moveTo(cx + 0.027, cy);
-    shape.absarc(cx, cy, 0.027, 0, Math.PI * 2, false);
+// 叶片几何：根部窄 → 中部展开 → 顶部收尖，微弯
+function createBladeGeometry(): THREE.BufferGeometry {
+  const h = 1;
+  const w = 0.3;
+  const s = new THREE.Shape();
+  s.moveTo(0, 0);
+  s.quadraticCurveTo(-0.5 * w, 0.32 * h, -w, 0.58 * h);
+  s.quadraticCurveTo(-0.5 * w, 0.86 * h, 0, h);
+  s.quadraticCurveTo(0.5 * w, 0.86 * h, w, 0.58 * h);
+  s.quadraticCurveTo(0.5 * w, 0.32 * h, 0, 0);
+  return new THREE.ShapeGeometry(s, 8);
+}
+
+// 避让区（池塘、校史馆、亭子）
+function avoid(x: number, z: number): boolean {
+  if (inPond(x, z)) return true;
+  if (x > -0.7 && x < 1.7 && z > -1.6 && z < -0.95) return true; // 校史馆
+  if (Math.hypot(x + 1.9, z + 1.15) < 1.05) return true; // 亭子
+  return false;
+}
+
+const BLADE_GREENS = ["#4E7A34", "#5A8A3C", "#6B9A4A", "#7FA04F", "#8A9A3C"];
+
+type Blade = {
+  x: number;
+  z: number;
+  yaw: number;
+  leanX: number;
+  leanZ: number;
+  s: number;
+  tall: boolean;
+  colorIdx: number;
+};
+
+// 簇状生成草叶（固定种子）
+function generateBlades(
+  seed: number,
+  region: { x0: number; x1: number; z0: number; z1: number },
+  clusters: number,
+  perCluster: number,
+  tallRatio: number,
+): Blade[] {
+  const rng = mulberry32(seed);
+  const blades: Blade[] = [];
+  for (let c = 0; c < clusters; c++) {
+    const cx = region.x0 + rng() * (region.x1 - region.x0);
+    const cz = region.z0 + rng() * (region.z1 - region.z0);
+    for (let m = 0; m < perCluster; m++) {
+      const x = cx + (rng() - 0.5) * 0.6;
+      const z = cz + (rng() - 0.5) * 0.6;
+      if (x < region.x0 || x > region.x1 || z < region.z0 || z > region.z1) continue;
+      if (avoid(x, z)) continue;
+      const tall = rng() < tallRatio;
+      const n = tall ? 4 + Math.floor(rng() * 3) : 5 + Math.floor(rng() * 5);
+      const spread = tall ? 0.03 : 0.02;
+      const h = tall ? 0.11 + rng() * 0.03 : 0.06 + rng() * 0.03;
+      const lean = tall ? 0.5 : 0.26;
+      for (let b = 0; b < n; b++) {
+        blades.push({
+          x: x + (rng() - 0.5) * spread * 2,
+          z: z + (rng() - 0.5) * spread * 2,
+          yaw: rng() * Math.PI * 2,
+          leanX: (rng() - 0.5) * lean,
+          leanZ: (rng() - 0.5) * lean,
+          s: h * (0.8 + rng() * 0.4),
+          tall,
+          colorIdx: Math.floor(rng() * BLADE_GREENS.length),
+        });
+      }
+    }
   }
-  const g = new THREE.ShapeGeometry(shape, 16);
-  g.rotateX(-Math.PI / 2);
-  return g;
+  return blades;
 }
 
-function createFlowerCenterGeometry(): THREE.BufferGeometry {
-  const g = new THREE.CircleGeometry(0.015, 12);
-  g.rotateX(-Math.PI / 2);
-  return g;
-}
-
-// 稀疏草叶（贴合地形，跳过水池）
-function GrassBlades() {
+function BladeLayer({ blades }: { blades: Blade[] }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const geom = useMemo(() => createGrassGeometry(), []);
+  const geom = useMemo(() => createBladeGeometry(), []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
+  const color = useMemo(() => new THREE.Color(), []);
 
   useLayoutEffect(() => {
     const m = ref.current;
     if (!m) return;
-    for (let i = 0; i < GRASS_COUNT; i++) {
-      let x = 0;
-      let z = 0;
-      do {
-        x = -2.5 + Math.random() * GROUND_W;
-        z = -1.7 + Math.random() * GROUND_D;
-      } while (inPond(x, z));
-      dummy.position.set(x, terrainHeight(x, z), z);
-      dummy.rotation.y = Math.random() * Math.PI;
-      const s = 0.7 + Math.random() * 0.5;
-      dummy.scale.set(s, s, s);
+    blades.forEach((b, i) => {
+      dummy.position.set(b.x, terrainHeight(b.x, b.z), b.z);
+      dummy.rotation.set(b.leanX, b.yaw, b.leanZ);
+      dummy.scale.setScalar(b.s);
       dummy.updateMatrix();
       m.setMatrixAt(i, dummy.matrix);
-    }
+      color.set(BLADE_GREENS[b.colorIdx]);
+      m.setColorAt(i, color);
+    });
     m.instanceMatrix.needsUpdate = true;
-  }, [dummy]);
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [blades, dummy, color]);
 
   return (
-    <instancedMesh ref={ref} args={[geom, undefined, GRASS_COUNT]} frustumCulled={false}>
-      <meshStandardMaterial color="#4E7A34" side={THREE.DoubleSide} roughness={0.9} />
+    <instancedMesh ref={ref} args={[geom, undefined, blades.length]} frustumCulled={false}>
+      <meshStandardMaterial color="#5A8A3C" side={THREE.DoubleSide} roughness={0.85} />
     </instancedMesh>
   );
 }
 
-// 白花（二维码矩阵决定位置，随地形）
+// 白花（二维码矩阵决定位置）
 function Flowers({ grid }: { grid: QrGrid | null }) {
   const petalRef = useRef<THREE.InstancedMesh>(null);
   const centerRef = useRef<THREE.InstancedMesh>(null);
-  const petalGeom = useMemo(() => createFlowerPetalGeometry(), []);
-  const centerGeom = useMemo(() => createFlowerCenterGeometry(), []);
+  const petalGeom = useMemo(
+    () => {
+      const shape = new THREE.Shape();
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const cx = Math.cos(a) * 0.03;
+        const cy = Math.sin(a) * 0.03;
+        shape.moveTo(cx + 0.027, cy);
+        shape.absarc(cx, cy, 0.027, 0, Math.PI * 2, false);
+      }
+      const g = new THREE.ShapeGeometry(shape, 16);
+      g.rotateX(-Math.PI / 2);
+      return g;
+    },
+    [],
+  );
+  const centerGeom = useMemo(() => {
+    const g = new THREE.CircleGeometry(0.015, 12);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const MAX = 33 * 33;
 
@@ -99,9 +163,10 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     for (let r = 0; r < n; r++) {
       for (let col = 0; col < n; col++) {
         if (grid[r][col] === 1) {
-          const x = QR_REGION.cx - QR_REGION.size / 2 + col * cell + cell / 2;
-          const z = QR_REGION.cz - QR_REGION.size / 2 + r * cell + cell / 2;
-          pts.push([x, z]);
+          pts.push([
+            QR_REGION.cx - QR_REGION.size / 2 + col * cell + cell / 2,
+            QR_REGION.cz - QR_REGION.size / 2 + r * cell + cell / 2,
+          ]);
         }
       }
     }
@@ -113,7 +178,7 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     const c = centerRef.current;
     if (!p || !c) return;
     positions.forEach(([x, z], i) => {
-      dummy.position.set(x, terrainHeight(x, z) + 0.015, z);
+      dummy.position.set(x, terrainHeight(x, z) + 0.02, z);
       dummy.rotation.y = Math.random() * Math.PI * 2;
       dummy.scale.setScalar(0.7 + Math.random() * 0.5);
       dummy.updateMatrix();
@@ -138,40 +203,18 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
   );
 }
 
-// 灌木树丛（随地形）
-function Bushes() {
-  const spots: [number, number, number][] = [
-    [0.75, 0.35, 1.0],
-    [2.1, 0.55, 1.0],
-    [1.6, 1.5, 0.9],
-  ];
-  return (
-    <group>
-      {spots.map(([sx, sz, scale], i) => {
-        const y = terrainHeight(sx, sz);
-        return (
-          <group key={i} position={[sx, y, sz]} scale={scale}>
-            <mesh position={[0, 0.14, 0]} scale={[1, 0.75, 1]}>
-              <icosahedronGeometry args={[0.2, 0]} />
-              <meshStandardMaterial color="#3E6B3A" flatShading roughness={0.9} />
-            </mesh>
-            <mesh position={[0.09, 0.11, 0.04]} scale={[0.8, 0.7, 0.8]}>
-              <icosahedronGeometry args={[0.14, 0]} />
-              <meshStandardMaterial color="#4E8A3C" flatShading roughness={0.9} />
-            </mesh>
-          </group>
-        );
-      })}
-    </group>
-  );
-}
-
 export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
+  // 样板区域：簇状草叶（中层 + 高层）
+  const { medium, tall } = useMemo(() => {
+    const all = generateBlades(42, SAMPLE_REGION, 22, 4, 0.2);
+    return { medium: all.filter((b) => !b.tall), tall: all.filter((b) => b.tall) };
+  }, []);
+
   return (
     <group>
-      <GrassBlades />
+      <BladeLayer blades={medium} />
+      <BladeLayer blades={tall} />
       <Flowers grid={flowerGrid} />
-      <Bushes />
     </group>
   );
 }
