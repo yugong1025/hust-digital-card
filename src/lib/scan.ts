@@ -24,9 +24,7 @@ function stringAt(obj: unknown, ...path: string[]): string | undefined {
 }
 
 function sleep(ms: number): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  setTimeout(resolve, ms);
-  return promise;
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 type PollHandlers = {
