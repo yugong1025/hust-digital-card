@@ -5,6 +5,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { mockResume } from "@/lib/resume";
+import ShareButton from "@/components/ShareButton";
 
 type SectionKey = "experiences" | "education" | "skills" | "projects";
 
@@ -132,6 +133,11 @@ export default function Resume3DPage() {
           ))}
         <OrbitControls enablePan={false} target={[0, 0, 0]} maxPolarAngle={Math.PI * 0.7} />
       </Canvas>
+
+      {/* 分享 */}
+      <div className="absolute right-5 top-5 z-10">
+        <ShareButton label="分享简历" />
+      </div>
 
       {/* 判型 badge */}
       <div className="pointer-events-none absolute left-1/2 top-5 -translate-x-1/2 text-center text-white">
