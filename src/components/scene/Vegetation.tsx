@@ -45,14 +45,24 @@ function avoid(x: number, z: number): boolean {
   return false;
 }
 
-// 建筑附近压低草高（只留低中层，不挡墙体/入口/立柱）
-function heightFactor(x: number, z: number): number {
-  const md = Math.hypot((x - 0.5) / 2.3, (z + 1.2) / 1.7);
-  if (md < 1) return 0.55;
-  const pd = Math.hypot(x + 1.9, z + 1.15) / 1.7;
-  if (pd < 1) return 0.55;
-  return 1;
+// 植被高度分区：返回该位置允许的最高草叶层级（0 低 / 1 中 / 2 高）
+function maxTierAt(x: number, z: number): number {
+  // B区：校史馆 / 亭子前方（视线保护）→ 只低层
+  const museumFront = Math.hypot((x - 0.5) / 2.1, (z + 0.45) / 0.9);
+  if (museumFront < 1) return 0;
+  const pavilionFront = Math.hypot((x + 1.9) / 1.6, (z + 0.5) / 0.95);
+  if (pavilionFront < 1) return 0;
+
+  // A区前景 / C区池塘岸边 → 低中层（无高草）
+  if (z > 0.35) return 1;
+  const pondShore = Math.hypot((x + 1.2) / 1.6, (z - 0.4) / 1.15);
+  if (pondShore < 1) return 1;
+
+  // D区边缘/树周围 → 允许高层
+  return 2;
 }
+
+const TIER_HEIGHTS = [0.05, 0.09, 0.15]; // 低 / 中 / 高 基准高度
 
 const BLADE_GREENS = ["#5A8A3C", "#6B9A4A", "#4E7A34", "#7FA04F", "#8A9A3C", "#A8983A"];
 
@@ -87,10 +97,9 @@ function generateBlades(
 
     // 高度分层：低 45% / 中 40% / 高 15%
     const r = rng();
-    const hBase =
-      (r < 0.45 ? 0.1 + rng() * 0.03 : r < 0.85 ? 0.18 + rng() * 0.06 : 0.3 + rng() * 0.1) *
-      heightFactor(cx, cz);
-    const lean = r < 0.85 ? 0.28 + rng() * 0.2 : 0.42 + rng() * 0.15;
+    const tier = Math.min(Math.floor(rng() * 3), maxTierAt(cx, cz));
+    const hBase = TIER_HEIGHTS[tier] * (0.85 + rng() * 0.3);
+    const lean = tier === 2 ? 0.4 + rng() * 0.15 : 0.25 + rng() * 0.2;
 
     for (let b = 0; b < n; b++) {
       const dx = (rng() - 0.5) * spread * 2;
