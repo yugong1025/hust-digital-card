@@ -1,24 +1,24 @@
 import * as THREE from "three";
 
-// 地势起伏：最左侧最高 → 水池附近凹陷 → 校史馆前最低（带波浪）→ 最右侧慢慢升高
+// 地势起伏：柔和、连续，幅度控制在短边（3.4）的约 1.5% 以内
 export function terrainHeight(x: number, z: number): number {
   let h = 0;
 
-  // 最左侧最高（x<-0.4 往左逐渐升到 +0.3）
-  if (x < -0.4) h += 0.3 * Math.min(1, (-x - 0.4) / 2.1);
+  // 最左侧略高（x<-0.4 往左 +0.05）
+  if (x < -0.4) h += 0.05 * Math.min(1, (-x - 0.4) / 2.1);
 
-  // 最右侧慢慢升高（x>0.7 往右升到 +0.16）
-  if (x > 0.7) h += 0.16 * Math.min(1, (x - 0.7) / 1.8);
+  // 最右侧略升（x>0.7 往右 +0.04）
+  if (x > 0.7) h += 0.04 * Math.min(1, (x - 0.7) / 1.8);
 
-  // 水池附近凹陷（最低平缓，-0.16）
+  // 水池附近轻微凹陷（-0.05）
   const pondD = Math.hypot((x + 1.2) / 1.15, (z - 0.4) / 0.9);
-  h -= 0.16 * Math.max(0, 1 - pondD);
+  h -= 0.05 * Math.max(0, 1 - pondD);
 
-  // 校史馆前低洼（最低 -0.2）+ 小幅波浪状突起
+  // 校史馆前轻微低洼（-0.06）+ 微小波浪
   const frontD = Math.hypot((x - 0.5) / 1.6, (z + 0.25) / 1.1);
   const front = Math.max(0, 1 - frontD);
-  h -= 0.2 * front;
-  h += 0.04 * Math.sin(x * 5.5 + z * 3.0) * front;
+  h -= 0.06 * front;
+  h += 0.012 * Math.sin(x * 5.5 + z * 3.0) * front;
 
   return h;
 }

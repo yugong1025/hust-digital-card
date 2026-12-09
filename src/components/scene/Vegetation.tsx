@@ -2,10 +2,9 @@
 
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { terrainHeight, inPond, createTerrainGeometry } from "./terrain";
+import { terrainHeight, inPond } from "./terrain";
 
-const GRASS_COUNT = 330000;
-const SHELL_LAYERS = 20;
+const GRASS_COUNT = 30000; // 稀疏草叶（少量细节，主体靠地表材质）
 const GROUND_W = 5;
 const GROUND_D = 3.4;
 
@@ -14,10 +13,10 @@ const QR_REGION = { cx: 1.3, cz: 0.85, size: 1.1 };
 
 export type QrGrid = (0 | 1)[][];
 
-// 一根草 = 十字交叉的两个薄三角形
+// 低矮草叶：十字交叉的两个薄三角形（高约 3.5cm 换算）
 function createGrassGeometry(): THREE.BufferGeometry {
-  const w = 0.018;
-  const h = 0.26;
+  const w = 0.006;
+  const h = 0.035;
   const g = new THREE.BufferGeometry();
   g.setAttribute(
     "position",
@@ -30,32 +29,6 @@ function createGrassGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-// 草/绒毛 alpha 贴图（深一档绿色）
-function createGrassTexture(): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const ctx = c.getContext("2d")!;
-  ctx.clearRect(0, 0, 256, 256);
-  for (let i = 0; i < 4200; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const len = 4 + Math.random() * 16;
-    const g = 80 + Math.random() * 55;
-    const a = 0.25 + Math.random() * 0.6;
-    ctx.strokeStyle = `rgba(${26 + Math.random() * 22}, ${g}, ${20 + Math.random() * 22}, ${a})`;
-    ctx.lineWidth = 1 + Math.random() * 2;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (Math.random() - 0.5) * 6, y + len);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
-
-// 白花花瓣（5 瓣）
 function createFlowerPetalGeometry(): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   for (let i = 0; i < 5; i++) {
@@ -76,35 +49,7 @@ function createFlowerCenterGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-// 柔和绒毛层（Shell Texturing，随地形起伏）
-function FurShell() {
-  const texture = useMemo(() => createGrassTexture(), []);
-  const geoms = useMemo(
-    () =>
-      Array.from({ length: SHELL_LAYERS }, (_, i) =>
-        createTerrainGeometry(0.006 + (i / (SHELL_LAYERS - 1)) * 0.22, 40, 28, true),
-      ),
-    [],
-  );
-  return (
-    <group>
-      {geoms.map((g, i) => (
-        <mesh key={i} geometry={g}>
-          <meshStandardMaterial
-            map={texture}
-            transparent
-            alphaTest={0.08}
-            side={THREE.DoubleSide}
-            depthWrite={false}
-            roughness={0.9}
-          />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-// 33 万根草（铺满空地，随地形起伏，跳过水池）
+// 稀疏草叶（贴合地形，跳过水池）
 function GrassBlades() {
   const ref = useRef<THREE.InstancedMesh>(null);
   const geom = useMemo(() => createGrassGeometry(), []);
@@ -122,8 +67,8 @@ function GrassBlades() {
       } while (inPond(x, z));
       dummy.position.set(x, terrainHeight(x, z), z);
       dummy.rotation.y = Math.random() * Math.PI;
-      const s = 0.55 + Math.random() * 0.95;
-      dummy.scale.set(s, s * (0.75 + Math.random() * 0.5), s);
+      const s = 0.7 + Math.random() * 0.5;
+      dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       m.setMatrixAt(i, dummy.matrix);
     }
@@ -132,7 +77,7 @@ function GrassBlades() {
 
   return (
     <instancedMesh ref={ref} args={[geom, undefined, GRASS_COUNT]} frustumCulled={false}>
-      <meshStandardMaterial color="#3E7A2F" side={THREE.DoubleSide} roughness={0.9} />
+      <meshStandardMaterial color="#4E7A34" side={THREE.DoubleSide} roughness={0.9} />
     </instancedMesh>
   );
 }
@@ -168,7 +113,7 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     const c = centerRef.current;
     if (!p || !c) return;
     positions.forEach(([x, z], i) => {
-      dummy.position.set(x, terrainHeight(x, z) + 0.02, z);
+      dummy.position.set(x, terrainHeight(x, z) + 0.015, z);
       dummy.rotation.y = Math.random() * Math.PI * 2;
       dummy.scale.setScalar(0.7 + Math.random() * 0.5);
       dummy.updateMatrix();
@@ -196,9 +141,9 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
 // 灌木树丛（随地形）
 function Bushes() {
   const spots: [number, number, number][] = [
-    [0.75, 0.35, 0.35],
-    [2.1, 0.55, 0.55],
-    [1.6, 1.5, 1.5],
+    [0.75, 0.35, 1.0],
+    [2.1, 0.55, 1.0],
+    [1.6, 1.5, 0.9],
   ];
   return (
     <group>
@@ -224,7 +169,6 @@ function Bushes() {
 export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
   return (
     <group>
-      <FurShell />
       <GrassBlades />
       <Flowers grid={flowerGrid} />
       <Bushes />
