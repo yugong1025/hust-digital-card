@@ -1,14 +1,85 @@
 "use client";
 
+import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import {
+  buildRoofTileMatrices,
+  buildRidgeMatrices,
+  buildRafterMatrices,
+  tileColor,
+} from "./roof";
 
-// 中式六角亭：落地石台 + 6 垂直立柱 + 檐口环梁 + 六角锥屋顶（双层）+ 宝顶
-// 开放内部空间，非封闭/倒碗几何体
+// 通用实例化部件：单位立方体 → 按矩阵定位/定向/缩放
+function Instanced({
+  matrices,
+  color,
+  roughness = 0.85,
+  varyColor = false,
+  castShadow = true,
+}: {
+  matrices: THREE.Matrix4[];
+  color: string;
+  roughness?: number;
+  varyColor?: boolean;
+  castShadow?: boolean;
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    for (let i = 0; i < matrices.length; i++) {
+      m.setMatrixAt(i, matrices[i]);
+      if (varyColor) m.setColorAt(i, tileColor(i));
+    }
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [matrices, varyColor]);
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, matrices.length]} castShadow={castShadow} receiveShadow>
+      <boxGeometry args={[1, 1, 1]} />
+      <meshStandardMaterial color={varyColor ? "#FFFFFF" : color} roughness={roughness} metalness={0} />
+    </instancedMesh>
+  );
+}
+
+// 单层六角锥屋顶（瓦片 + 屋脊 + 底衬）
+function Roof({
+  radius,
+  baseY,
+  apexY,
+  rows,
+  woodColor,
+}: {
+  radius: number;
+  baseY: number;
+  apexY: number;
+  rows: number;
+  woodColor: string;
+}) {
+  const tileMatrices = useMemo(() => buildRoofTileMatrices(radius, baseY, apexY, rows), [radius, baseY, apexY, rows]);
+  const ridgeMatrices = useMemo(() => buildRidgeMatrices(radius, baseY, apexY), [radius, baseY, apexY]);
+
+  return (
+    <group>
+      {/* 屋顶底衬（木质坡面，仰视可见 + 瓦片衬底） */}
+      <mesh castShadow position={[0, (baseY + apexY) / 2, 0]}>
+        <coneGeometry args={[radius, apexY - baseY, 6]} />
+        <meshStandardMaterial color={woodColor} roughness={0.95} side={THREE.DoubleSide} />
+      </mesh>
+      {/* 陶土瓦片 */}
+      <Instanced matrices={tileMatrices} color="#B5672A" roughness={0.75} varyColor />
+      {/* 屋脊瓦 */}
+      <Instanced matrices={ridgeMatrices} color="#8A4A22" roughness={0.7} />
+    </group>
+  );
+}
+
+// 中式六角亭：石台 + 立柱(柱脚/柱顶) + 檐口横枋 + 双层瓦顶(瓦片/屋脊/椽子) + 宝顶
 export function Pavilion({ position }: { position: [number, number, number] }) {
   const pillarColor = "#8C2F2A";
-  const roofColor = "#B5672A";
   const pillarRadius = 0.6;
-  const pillarTop = 0.8;
+
+  const rafterMatrices = useMemo(() => buildRafterMatrices(24, 0.35, 0.95, 0.87), []);
 
   return (
     <group position={position}>
@@ -18,14 +89,28 @@ export function Pavilion({ position }: { position: [number, number, number] }) {
         <meshStandardMaterial color="#9A938A" roughness={0.85} />
       </mesh>
 
-      {/* 6 根垂直立柱 */}
+      {/* 6 根垂直立柱 + 柱脚 + 柱顶 */}
       {Array.from({ length: 6 }).map((_, i) => {
         const a = (i / 6) * Math.PI * 2;
+        const x = Math.cos(a) * pillarRadius;
+        const z = Math.sin(a) * pillarRadius;
         return (
-          <mesh key={i} castShadow position={[Math.cos(a) * pillarRadius, 0.5, Math.sin(a) * pillarRadius]}>
-            <cylinderGeometry args={[0.04, 0.045, 0.56, 8]} />
-            <meshStandardMaterial color={pillarColor} roughness={0.55} />
-          </mesh>
+          <group key={i}>
+            <mesh castShadow position={[x, 0.5, z]}>
+              <cylinderGeometry args={[0.04, 0.045, 0.56, 10]} />
+              <meshStandardMaterial color={pillarColor} roughness={0.55} />
+            </mesh>
+            {/* 柱脚 */}
+            <mesh castShadow position={[x, 0.24, z]}>
+              <cylinderGeometry args={[0.05, 0.058, 0.05, 10]} />
+              <meshStandardMaterial color="#6B4F35" roughness={0.8} />
+            </mesh>
+            {/* 柱顶（斗栱简化） */}
+            <mesh castShadow position={[x, 0.78, z]}>
+              <boxGeometry args={[0.09, 0.05, 0.09]} />
+              <meshStandardMaterial color="#7A3E1E" roughness={0.7} />
+            </mesh>
+          </group>
         );
       })}
 
@@ -41,29 +126,26 @@ export function Pavilion({ position }: { position: [number, number, number] }) {
         <meshStandardMaterial color="#A85B28" roughness={0.65} />
       </mesh>
 
-      {/* 下层屋顶：六角锥（真实亭顶轮廓，非倒碗） */}
-      <mesh castShadow position={[0, 1.16, 0]}>
-        <coneGeometry args={[0.92, 0.52, 6]} />
-        <meshStandardMaterial color={roofColor} roughness={0.6} side={THREE.DoubleSide} />
-      </mesh>
+      {/* 屋檐下椽子（辐射细梁，仰视可见） */}
+      <Instanced matrices={rafterMatrices} color="#8A5A32" roughness={0.9} />
 
-      {/* 上层屋顶：小六角锥（双层） */}
-      <mesh castShadow position={[0, 1.5, 0]}>
-        <coneGeometry args={[0.5, 0.32, 6]} />
-        <meshStandardMaterial color={roofColor} roughness={0.6} side={THREE.DoubleSide} />
-      </mesh>
+      {/* 下层屋顶（瓦片 + 屋脊） */}
+      <Roof radius={0.92} baseY={0.9} apexY={1.42} rows={6} woodColor="#7A4A28" />
+
+      {/* 上层屋顶（瓦片 + 屋脊） */}
+      <Roof radius={0.5} baseY={1.34} apexY={1.66} rows={4} woodColor="#7A4A28" />
 
       {/* 宝顶（尖 + 球） */}
       <mesh castShadow position={[0, 1.74, 0]}>
         <coneGeometry args={[0.06, 0.16, 6]} />
         <meshStandardMaterial color="#7A3E1E" roughness={0.5} />
       </mesh>
-      <mesh castShadow position={[0, 1.84, 0]}>
+      <mesh castShadow position={[0, 1.86, 0]}>
         <sphereGeometry args={[0.06, 12, 10]} />
         <meshStandardMaterial color="#8A4A22" roughness={0.45} />
       </mesh>
 
-      {/* 柱间座椅（朝外观景：坐面朝池塘/校园，靠背朝亭内，长轴对齐六角边） */}
+      {/* 柱间座椅（朝外观景：坐面朝池塘/校园，靠背朝亭内，木板分段） */}
       {Array.from({ length: 6 }).map((_, i) => {
         const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
         return (
@@ -72,16 +154,20 @@ export function Pavilion({ position }: { position: [number, number, number] }) {
             position={[Math.cos(a) * 0.62, 0.32, Math.sin(a) * 0.62]}
             rotation={[0, Math.PI / 2 - a, 0]}
           >
-            {/* 坐面（朝外） */}
-            <mesh castShadow position={[0, 0, 0.03]}>
-              <boxGeometry args={[0.5, 0.04, 0.14]} />
-              <meshStandardMaterial color="#6B4F35" roughness={0.9} />
-            </mesh>
-            {/* 靠背（亭内侧） */}
-            <mesh castShadow position={[0, 0.1, -0.055]}>
-              <boxGeometry args={[0.5, 0.16, 0.03]} />
-              <meshStandardMaterial color="#6B4F35" roughness={0.9} />
-            </mesh>
+            {/* 坐面：3 段木板 */}
+            {[-0.035, 0, 0.035].map((off, si) => (
+              <mesh key={`seat${si}`} castShadow position={[0, 0, off]}>
+                <boxGeometry args={[0.5, 0.03, 0.028]} />
+                <meshStandardMaterial color="#6B4F35" roughness={0.9} />
+              </mesh>
+            ))}
+            {/* 靠背：2 段木板（亭内侧，上下两层） */}
+            {[0.06, 0.12].map((by, bi) => (
+              <mesh key={`back${bi}`} castShadow position={[0, by, -0.06]}>
+                <boxGeometry args={[0.5, 0.055, 0.026]} />
+                <meshStandardMaterial color="#6B4F35" roughness={0.9} />
+              </mesh>
+            ))}
           </group>
         );
       })}
