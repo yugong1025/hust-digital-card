@@ -45,20 +45,20 @@ function avoid(x: number, z: number): boolean {
   return false;
 }
 
-// 植被高度分区：返回该位置允许的最高草叶层级（0 低 / 1 中 / 2 高）
+// 植被高度分区：返回该位置允许的最高草叶层级（0 短 / 1 中 / 2 高）
 function maxTierAt(x: number, z: number): number {
-  // B区：校史馆 / 亭子前方（视线保护）→ 只低层
-  const museumFront = Math.hypot((x - 0.5) / 2.1, (z + 0.45) / 0.9);
+  // B区：校史馆 / 亭子前方（紧邻的视线走廊）→ 只短草
+  const museumFront = Math.hypot((x - 0.5) / 1.5, (z + 0.8) / 0.55);
   if (museumFront < 1) return 0;
-  const pavilionFront = Math.hypot((x + 1.9) / 1.6, (z + 0.5) / 0.95);
+  const pavilionFront = Math.hypot((x + 1.9) / 1.3, (z + 0.8) / 0.6);
   if (pavilionFront < 1) return 0;
 
-  // A区前景 / C区池塘岸边 → 低中层（无高草）
-  if (z > 0.35) return 1;
-  const pondShore = Math.hypot((x + 1.2) / 1.6, (z - 0.4) / 1.15);
+  // A区前景 / C区池塘岸边 → 短中层（无高草）
+  if (z > 0.45) return 1;
+  const pondShore = Math.hypot((x + 1.2) / 1.5, (z - 0.4) / 1.0);
   if (pondShore < 1) return 1;
 
-  // D区边缘/树周围 → 允许高层
+  // 中景 / D区边缘 → 允许高层
   return 2;
 }
 
@@ -79,35 +79,41 @@ type Blade = {
   leanZ: number;
   s: number;
   colorIdx: number;
+  tier: number;
 };
 
-// 浓密簇状生成（每簇 28-40 片，三层高度，密集连片）
+// 高度比例：短 40% / 中 45% / 高 15%
+const HEIGHT_RATIO = [0.4, 0.45, 0.15];
+
+// 高密度簇状生成（目标数量，短/中/高比例，受区域高度上限约束）
 function generateBlades(
   seed: number,
   region: { x0: number; x1: number; z0: number; z1: number },
-  clumpDensity: number,
+  targetBlades: number,
 ): Blade[] {
   const rng = mulberry32(seed);
   const blades: Blade[] = [];
-  const area = (region.x1 - region.x0) * (region.z1 - region.z0);
-  const clumpCount = Math.floor(area * clumpDensity);
+  let guard = 0;
 
-  for (let c = 0; c < clumpCount; c++) {
+  while (blades.length < targetBlades && guard < 200000) {
+    guard++;
     const cx = region.x0 + rng() * (region.x1 - region.x0);
     const cz = region.z0 + rng() * (region.z1 - region.z0);
     if (avoid(cx, cz)) continue;
 
     const n = 32 + Math.floor(rng() * 12); // 32-43 片
-    const spread = 0.06 + rng() * 0.04; // 簇根部半径（更宽，与邻居交叠）
+    const spread = 0.06 + rng() * 0.04; // 簇根部半径（交叠邻居）
     const maxTier = maxTierAt(cx, cz);
 
     for (let b = 0; b < n; b++) {
       const dx = (rng() - 0.5) * spread * 2;
       const dz = (rng() - 0.5) * spread * 2;
       const dist = Math.hypot(dx, dz) || 0.001;
-      // 簇内混合高度：35% 短 / 45% 中 / 20% 高，受区域上限约束
       const r = rng();
-      const tier = Math.min(r < 0.35 ? 0 : r < 0.8 ? 1 : 2, maxTier);
+      const tier = Math.min(
+        r < HEIGHT_RATIO[0] ? 0 : r < HEIGHT_RATIO[0] + HEIGHT_RATIO[1] ? 1 : 2,
+        maxTier,
+      );
       const h = tierHeight(tier, rng);
       const lean = tier === 2 ? 0.4 + rng() * 0.15 : 0.22 + rng() * 0.2;
       blades.push({
@@ -118,6 +124,7 @@ function generateBlades(
         leanZ: (dz / dist) * lean,
         s: h,
         colorIdx: Math.floor(rng() * BLADE_GREENS.length),
+        tier,
       });
     }
   }
@@ -227,8 +234,17 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
 }
 
 export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
-  // 全场景密集连片草叶（固定种子）
-  const blades = useMemo(() => generateBlades(42, GROUND_REGION, 52), []);
+  // 高密度草叶（目标 32000 根，固定种子）
+  const blades = useMemo(() => {
+    const b = generateBlades(42, GROUND_REGION, 32000);
+    if (typeof window !== "undefined") {
+      const short = b.filter((x) => x.tier === 0).length;
+      const mid = b.filter((x) => x.tier === 1).length;
+      const tall = b.filter((x) => x.tier === 2).length;
+      console.log(`[草坪] 草叶总数 ${b.length} | 短 ${short} / 中 ${mid} / 高 ${tall}`);
+    }
+    return b;
+  }, []);
 
   return (
     <group>
