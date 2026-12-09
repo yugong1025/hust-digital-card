@@ -434,7 +434,7 @@ export default function FlipCard() {
 
   return (
     <div className="relative h-full w-full">
-      <Canvas shadows camera={{ position: [3, 1.7, 5.5], fov: 40 }}>
+      <Canvas shadows="soft" camera={{ position: [3, 1.7, 5.5], fov: 40 }}>
         <color attach="background" args={[config.skyColor]} />
         <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} modelUrl={modelUrl} placementRef={placementRef} flowerGrid={flowerGrid} />
 

@@ -128,8 +128,9 @@ export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
 
   return (
     <group>
-      {/* 光照 */}
+      {/* 光照：秋日方向光 + 天空/地面半球环境 + 低平光 */}
       <Environment files="/venice_sunset_1k.hdr" />
+      <hemisphereLight args={["#BFD9EE", "#4A5A38", 0.5]} />
       <ambientLight intensity={config.ambientIntensity} />
       <directionalLight
         castShadow
@@ -145,6 +146,7 @@ export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
         shadow-camera-near={0.5}
         shadow-camera-far={20}
         shadow-bias={-0.0004}
+        shadow-normalBias={0.02}
       />
       <fog attach="fog" args={[config.fogColor, config.fogNear, config.fogFar]} />
 
