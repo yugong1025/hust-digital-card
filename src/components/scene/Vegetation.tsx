@@ -62,7 +62,12 @@ function maxTierAt(x: number, z: number): number {
   return 2;
 }
 
-const TIER_HEIGHTS = [0.05, 0.09, 0.15]; // 低 / 中 / 高 基准高度
+// 按层级取高度（短/中/高，各自带随机范围）
+function tierHeight(tier: number, rng: () => number): number {
+  if (tier === 0) return 0.04 + rng() * 0.02; // 短 0.04-0.06
+  if (tier === 1) return 0.07 + rng() * 0.03; // 中 0.07-0.10
+  return 0.11 + rng() * 0.04; // 高 0.11-0.15
+}
 
 const BLADE_GREENS = ["#5A8A3C", "#6B9A4A", "#4E7A34", "#7FA04F", "#8A9A3C", "#A8983A"];
 
@@ -92,27 +97,26 @@ function generateBlades(
     const cz = region.z0 + rng() * (region.z1 - region.z0);
     if (avoid(cx, cz)) continue;
 
-    const n = 28 + Math.floor(rng() * 12); // 28-39 片
-    const spread = 0.05 + rng() * 0.04; // 簇根部半径
-
-    // 高度分层：低 45% / 中 40% / 高 15%
-    const r = rng();
-    const tier = Math.min(Math.floor(rng() * 3), maxTierAt(cx, cz));
-    const hBase = TIER_HEIGHTS[tier] * (0.85 + rng() * 0.3);
-    const lean = tier === 2 ? 0.4 + rng() * 0.15 : 0.25 + rng() * 0.2;
+    const n = 32 + Math.floor(rng() * 12); // 32-43 片
+    const spread = 0.06 + rng() * 0.04; // 簇根部半径（更宽，与邻居交叠）
+    const maxTier = maxTierAt(cx, cz);
 
     for (let b = 0; b < n; b++) {
       const dx = (rng() - 0.5) * spread * 2;
       const dz = (rng() - 0.5) * spread * 2;
       const dist = Math.hypot(dx, dz) || 0.001;
-      const leanMag = lean;
+      // 簇内混合高度：35% 短 / 45% 中 / 20% 高，受区域上限约束
+      const r = rng();
+      const tier = Math.min(r < 0.35 ? 0 : r < 0.8 ? 1 : 2, maxTier);
+      const h = tierHeight(tier, rng);
+      const lean = tier === 2 ? 0.4 + rng() * 0.15 : 0.22 + rng() * 0.2;
       blades.push({
         x: cx + dx,
         z: cz + dz,
         yaw: rng() * Math.PI * 2,
-        leanX: (dx / dist) * leanMag,
-        leanZ: (dz / dist) * leanMag,
-        s: hBase * (0.75 + rng() * 0.45),
+        leanX: (dx / dist) * lean,
+        leanZ: (dz / dist) * lean,
+        s: h,
         colorIdx: Math.floor(rng() * BLADE_GREENS.length),
       });
     }
@@ -224,7 +228,7 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
 
 export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
   // 全场景密集连片草叶（固定种子）
-  const blades = useMemo(() => generateBlades(42, GROUND_REGION, 42), []);
+  const blades = useMemo(() => generateBlades(42, GROUND_REGION, 52), []);
 
   return (
     <group>
