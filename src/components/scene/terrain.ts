@@ -48,9 +48,9 @@ export function terrainHeight(x: number, z: number): number {
   const pav = Math.hypot((x + 1.9) / 0.75, (z + 1.15) / 0.55);
   h += 0.12 * Math.max(0, 1 - smoothstep(0.75, 1.05, pav));
 
-  // 池塘低洼区（-0.15）
-  const pond = Math.hypot((x + 1.2) / 1.1, (z - 0.4) / 0.85);
-  h -= 0.15 * Math.max(0, 1 - pond);
+  // 池塘低洼区（平底盆地 -0.2，边缘平滑过渡，水面完整不被草地覆盖）
+  const pondDist = Math.hypot((x + 1.2) / 1.1, (z - 0.4) / 0.85);
+  h -= 0.2 * smoothstep(0.7, 1.0, pondDist);
 
   // 右侧自然小丘（+0.15）
   const hill = Math.hypot((x - 1.75) / 1.15, (z - 0.1) / 0.9);

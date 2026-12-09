@@ -63,14 +63,26 @@ export function Pavilion({ position }: { position: [number, number, number] }) {
         <meshStandardMaterial color="#8A4A22" roughness={0.45} />
       </mesh>
 
-      {/* 柱间围栏凳（矮，不封闭） */}
+      {/* 柱间座椅（朝外观景：坐面朝池塘/校园，靠背朝亭内，长轴对齐六角边） */}
       {Array.from({ length: 6 }).map((_, i) => {
         const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
         return (
-          <mesh key={`b${i}`} position={[Math.cos(a) * 0.66, 0.32, Math.sin(a) * 0.66]}>
-            <boxGeometry args={[0.55, 0.05, 0.12]} />
-            <meshStandardMaterial color="#6B4F35" roughness={0.9} />
-          </mesh>
+          <group
+            key={`bench${i}`}
+            position={[Math.cos(a) * 0.62, 0.32, Math.sin(a) * 0.62]}
+            rotation={[0, Math.PI / 2 - a, 0]}
+          >
+            {/* 坐面（朝外） */}
+            <mesh castShadow position={[0, 0, 0.03]}>
+              <boxGeometry args={[0.5, 0.04, 0.14]} />
+              <meshStandardMaterial color="#6B4F35" roughness={0.9} />
+            </mesh>
+            {/* 靠背（亭内侧） */}
+            <mesh castShadow position={[0, 0.1, -0.055]}>
+              <boxGeometry args={[0.5, 0.16, 0.03]} />
+              <meshStandardMaterial color="#6B4F35" roughness={0.9} />
+            </mesh>
+          </group>
         );
       })}
     </group>
