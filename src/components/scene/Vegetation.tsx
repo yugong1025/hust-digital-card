@@ -84,9 +84,9 @@ function tierHeight(tier: number, rng: () => number): number {
 
 const BLADE_GREENS = ["#5A8A3C", "#6B9A4A", "#4E7A34", "#7FA04F", "#8A9A3C", "#A8983A"];
 
-// 细针状观赏草参数
-const THIN_HEIGHTS = [0.085, 0.1, 0.12]; // 低/中/高（比原草略高）
-const THIN_RATIO = [0.2, 0.55, 0.25]; // 低 6000 / 中 16500 / 高 7500
+// 细针状观赏草参数（加长：普通 1.4-1.6H / 较长 1.6-1.9H / 突出 1.9-2.1H）
+const THIN_HEIGHTS = [0.115, 0.14, 0.16]; // 普通 / 较长 / 突出
+const THIN_RATIO = [0.2, 0.55, 0.25]; // 普通 12000 / 较长 33000 / 突出 15000
 const THIN_GREENS = ["#6B9A4A", "#7FA04F", "#8A9A3C", "#A8983A", "#B8A03C"];
 
 type Blade = {
@@ -192,7 +192,7 @@ function generateThinBlades(
     const cx = region.x0 + rng() * (region.x1 - region.x0);
     const cz = region.z0 + rng() * (region.z1 - region.z0);
     if (avoid(cx, cz)) continue;
-    const n = 22 + Math.floor(rng() * 10); // 22-31 片/簇（更轻盈稀疏）
+    const n = 40 + Math.floor(rng() * 10); // 40-49 片/簇（有体积的草簇，60000/45≈1330 簇）
     const spread = 0.05 + rng() * 0.03;
     const maxTier = maxTierAt(cx, cz);
     for (let b = 0; b < n; b++) {
@@ -337,7 +337,7 @@ export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
   }, []);
 
   const thinBlades = useMemo(() => {
-    const t = generateThinBlades(12345, GROUND_REGION, 30000);
+    const t = generateThinBlades(12345, GROUND_REGION, 60000);
     if (typeof window !== "undefined") {
       const low = t.filter((x) => x.tier === 0).length;
       const mid = t.filter((x) => x.tier === 1).length;
