@@ -121,7 +121,7 @@ function GroundLeaves({
   );
 }
 
-export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
+export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: QrGrid | null; lowQuality?: boolean }) {
   const leafTexture = useMemo(() => createGinkgoLeafTexture(config.ginkgoLeafColors[0]), []);
   const terrainGeom = useMemo(() => createTerrainGeometry(), []);
   const soilGeom = useMemo(() => createIslandBaseGeometry(0.26), []);
@@ -193,9 +193,13 @@ export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
       {/* 右下角空地：草地 + 绒毛 + 灌木 + 二维码白花 */}
       <Vegetation flowerGrid={flowerGrid ?? null} />
 
-      {/* 落叶系统 */}
-      <FallingLeaves count={40} texture={leafTexture} bounds={{ x: 2.4, z: 1.6, y: 1.8 }} />
-      <GroundLeaves count={70} texture={leafTexture} bounds={{ x: 2.3, z: 1.5 }} />
+      {/* 落叶系统（低画质下关闭） */}
+      {!lowQuality && (
+        <>
+          <FallingLeaves count={40} texture={leafTexture} bounds={{ x: 2.4, z: 1.6, y: 1.8 }} />
+          <GroundLeaves count={70} texture={leafTexture} bounds={{ x: 2.3, z: 1.5 }} />
+        </>
+      )}
     </group>
   );
 }

@@ -248,12 +248,14 @@ function Card({
   modelUrl,
   placementRef,
   flowerGrid,
+  lowQuality,
 }: {
   flipped: boolean;
   onFlip: () => void;
   modelUrl: string | null;
   placementRef: React.RefObject<Group | null>;
   flowerGrid: QrGrid | null;
+  lowQuality: boolean;
 }) {
   const group = useRef<Group>(null);
   const target = useRef(0);
@@ -276,7 +278,7 @@ function Card({
         onFlip();
       }}
     >
-      <CampusScene flowerGrid={flowerGrid} />
+      <CampusScene flowerGrid={flowerGrid} lowQuality={lowQuality} />
       <group position={[0, -0.3, 0]} rotation={[Math.PI, 0, 0]}>
         <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[5, 3.4]} />
@@ -307,6 +309,8 @@ export default function FlipCard() {
   const [modelUrl, setModelUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
+  const [lowQuality, setLowQuality] = useState(false);
+  const [ready, setReady] = useState(false);
 
   const [transform, setTransform] = useState<TransformState>(DEFAULT_TRANSFORM);
   const [undoStack, setUndoStack] = useState<TransformState[]>([]);
@@ -440,9 +444,14 @@ export default function FlipCard() {
 
   return (
     <div className="relative h-full w-full">
-      <Canvas shadows="soft" camera={{ position: [3, 1.7, 5.5], fov: 40 }}>
+      <Canvas
+        shadows={lowQuality ? false : "soft"}
+        dpr={lowQuality ? 1 : [1, 2]}
+        camera={{ position: [3, 1.7, 5.5], fov: 40 }}
+        onCreated={() => setReady(true)}
+      >
         <color attach="background" args={[config.skyColor]} />
-        <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} modelUrl={modelUrl} placementRef={placementRef} flowerGrid={flowerGrid} />
+        <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} modelUrl={modelUrl} placementRef={placementRef} flowerGrid={flowerGrid} lowQuality={lowQuality} />
 
         {editing && (
           <TransformControls
@@ -469,6 +478,18 @@ export default function FlipCard() {
         {mode === "walk" && walkLeafTexture && <WalkLeaves texture={walkLeafTexture} />}
       </Canvas>
 
+      {/* 场景加载遮罩 */}
+      <div
+        className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-white/70 transition-opacity duration-700 ${
+          ready ? "opacity-0" : "opacity-100"
+        }`}
+      >
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#2F6FED]/25 border-t-[#2F6FED]" />
+          <span className="text-sm font-medium text-gray-600">场景加载中…</span>
+        </div>
+      </div>
+
       {/* 正面：昵称 + 视角切换 */}
       {!flipped && (
         <>
@@ -486,7 +507,7 @@ export default function FlipCard() {
                     : "华科学子 · 完善档案"}
             </div>
           </div>
-          <div className="absolute bottom-5 right-5 flex gap-2">
+          <div className="absolute bottom-4 right-4 flex rounded-full bg-white/90 p-1 shadow-lg backdrop-blur sm:bottom-5 sm:right-5">
             {(
               [
                 ["front", "正面"],
@@ -499,14 +520,28 @@ export default function FlipCard() {
               <button
                 key={name}
                 onClick={() => setView(name)}
-                className={`rounded-full px-4 py-2 text-sm font-medium shadow transition ${
-                  view === name ? "bg-[#2F6FED] text-white" : "bg-white/90 text-gray-700 hover:bg-white"
+                className={`rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3.5 sm:py-2 sm:text-sm ${
+                  view === name
+                    ? "bg-[#2F6FED] text-white shadow"
+                    : "text-gray-600 hover:bg-black/5 hover:text-gray-900"
                 }`}
               >
                 {label}
               </button>
             ))}
           </div>
+
+          {/* 低画质开关 */}
+          <button
+            onClick={() => setLowQuality((q) => !q)}
+            className={`absolute bottom-4 left-4 z-10 rounded-full px-3 py-1.5 text-xs font-medium shadow backdrop-blur transition sm:bottom-5 sm:left-5 ${
+              lowQuality
+                ? "bg-[#2F6FED] text-white"
+                : "bg-white/90 text-gray-600 hover:bg-white"
+            }`}
+          >
+            {lowQuality ? "低画质 ✓" : "低画质"}
+          </button>
 
           {/* 右侧侧边栏：导入微信二维码 */}
           <div className="absolute right-5 top-1/2 z-10 flex -translate-y-1/2 flex-col items-end gap-2">
@@ -523,8 +558,15 @@ export default function FlipCard() {
             />
             <button
               onClick={() => qrFileRef.current?.click()}
-              className="rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
+              className="flex items-center gap-1.5 rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
             >
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 16v-4" />
+                <path d="M12 8h.01" />
+                <path d="M21 12a9 9 0 1 1-9-9" />
+                <path d="M16 3v4" />
+                <path d="M16 3h4" />
+              </svg>
               导入微信二维码
             </button>
             {flowerGrid && (
@@ -535,7 +577,7 @@ export default function FlipCard() {
                 清除白花
               </button>
             )}
-            <p className="max-w-[160px] rounded bg-black/40 px-2 py-1 text-right text-[11px] leading-tight text-white/80">
+            <p className="hidden max-w-[160px] rounded bg-black/40 px-2 py-1 text-right text-[11px] leading-tight text-white/80 sm:block">
               俯视视角下，白花拼成你的微信二维码
             </p>
           </div>
