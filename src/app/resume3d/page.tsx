@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { mockResume } from "@/lib/mockResume";
+import { RESUME_TYPE_LABELS, type ResumeInput, type ResumeClassification } from "@/lib/resume";
+import { getToken } from "@/lib/authClient";
 import ShareButton from "@/components/ShareButton";
 
 type SectionKey = "experiences" | "education" | "skills" | "projects";
@@ -19,12 +22,11 @@ const SECTION_META: { key: SectionKey; title: string }[] = [
 const RADIUS = 3.4;
 const ANGLES = [-48, -16, 16, 48].map((a) => (a * Math.PI) / 180);
 
-function getCount(key: SectionKey): number {
-  const r = mockResume.resume;
-  if (key === "experiences") return r.experiences.length;
-  if (key === "education") return r.education.length;
-  if (key === "skills") return r.skills.length;
-  return r.projects.length;
+function getCount(resume: ResumeInput, key: SectionKey): number {
+  if (key === "experiences") return resume.experiences?.length ?? 0;
+  if (key === "education") return resume.education?.length ?? 0;
+  if (key === "skills") return resume.skills?.length ?? 0;
+  return resume.projects?.length ?? 0;
 }
 
 function createPanelTexture(title: string, count: number): THREE.CanvasTexture {
@@ -100,17 +102,86 @@ function Panel({
   );
 }
 
+// 展示层统一结构（真实数据 / mock 回退共用）
+interface DisplayData {
+  name: string;
+  college: string;
+  major: string;
+  resume: ResumeInput;
+  primaryLabel: string;
+  secondaryLabel: string;
+  reasons: string[];
+  hasRealResume: boolean;
+}
+
+interface ResumeApiResponse {
+  profile: { name?: string; college?: string | null; major?: string | null } | null;
+  resume: ResumeInput | null;
+  classification: ResumeClassification;
+}
+
+const MOCK_DATA: DisplayData = {
+  name: mockResume.profile.name,
+  college: mockResume.profile.college,
+  major: mockResume.profile.major,
+  resume: mockResume.resume,
+  primaryLabel: mockResume.classification.primary,
+  secondaryLabel: mockResume.classification.secondary,
+  reasons: mockResume.classification.reasons,
+  hasRealResume: false,
+};
+
 export default function Resume3DPage() {
   const [selected, setSelected] = useState<SectionKey | null>(null);
   const [textures, setTextures] = useState<Record<SectionKey, THREE.Texture> | null>(null);
+  const [data, setData] = useState<DisplayData>(MOCK_DATA);
 
+  // 挂载时取真实 /api/resume（有 token 才取；无 token/无数据/失败 → 保持 mock）
   useEffect(() => {
-    const map = {} as Record<SectionKey, THREE.Texture>;
-    for (const s of SECTION_META) map[s.key] = createPanelTexture(s.title, getCount(s.key));
-    setTextures(map);
+    const token = getToken();
+    if (!token) return;
+    let cancelled = false;
+    fetch("/api/resume", { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? (res.json() as Promise<ResumeApiResponse>) : null))
+      .then((d) => {
+        if (cancelled || !d) return;
+        const r = d.resume;
+        const hasData =
+          !!r &&
+          ((r.experiences?.length ?? 0) > 0 ||
+            (r.skills?.length ?? 0) > 0 ||
+            (r.education?.length ?? 0) > 0 ||
+            (r.projects?.length ?? 0) > 0);
+        if (!r || !hasData) return; // 无简历数据 → 回退 mock
+        const cls = d.classification;
+        setData({
+          name: d.profile?.name || "华科学子",
+          college: d.profile?.college || "",
+          major: d.profile?.major || "",
+          resume: r,
+          primaryLabel: RESUME_TYPE_LABELS[cls.primary] ?? cls.primary,
+          secondaryLabel: RESUME_TYPE_LABELS[cls.secondary] ?? cls.secondary,
+          reasons: cls.reasons ?? [],
+          hasRealResume: true,
+        });
+      })
+      .catch(() => {
+        // 请求失败 → 保持 mock
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const { profile, resume, classification } = mockResume;
+  // 面板贴图（数据变化时重建）
+  useEffect(() => {
+    const map = {} as Record<SectionKey, THREE.Texture>;
+    for (const s of SECTION_META) map[s.key] = createPanelTexture(s.title, getCount(data.resume, s.key));
+    setTextures(map);
+  }, [data.resume]);
+
+  const { name, college, major, primaryLabel, secondaryLabel, reasons, hasRealResume } = data;
+  const profileLine = [name, college, major].filter(Boolean).join(" · ");
   const selectedMeta = SECTION_META.find((s) => s.key === selected);
 
   return (
@@ -139,22 +210,31 @@ export default function Resume3DPage() {
         <ShareButton label="分享简历" />
       </div>
 
+      {/* 去填写简历（示例数据提示） */}
+      {!hasRealResume && (
+        <Link
+          href="/profile"
+          className="absolute left-5 top-5 z-10 flex items-center gap-1.5 rounded-full bg-black/40 px-4 py-2 text-sm backdrop-blur transition hover:bg-black/60"
+        >
+          <span className="text-white/70">当前为示例数据</span>
+          <span className="font-semibold text-[#FFC24A]">去填写简历 →</span>
+        </Link>
+      )}
+
       {/* 判型 badge */}
       <div className="pointer-events-none absolute left-1/2 top-5 -translate-x-1/2 text-center text-white">
-        <div className="mb-1 text-sm text-white/80">
-          {profile.name} · {profile.college} · {profile.major}
-        </div>
+        <div className="mb-1 text-sm text-white/80">{profileLine}</div>
         <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 backdrop-blur">
           <span className="text-sm font-semibold">
-            主推荐：<span className="text-[#FFC24A]">{classification.primary}</span>
+            主推荐：<span className="text-[#FFC24A]">{primaryLabel}</span>
           </span>
           <span className="text-white/40">·</span>
           <span className="text-sm font-semibold">
-            次推荐：<span className="text-[#FFC24A]">{classification.secondary}</span>
+            次推荐：<span className="text-[#FFC24A]">{secondaryLabel}</span>
           </span>
         </div>
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">
-          {classification.reasons.map((r) => (
+          {reasons.map((r) => (
             <span key={r} className="rounded bg-white/10 px-2 py-0.5 text-xs text-white/80">
               {r}
             </span>
@@ -174,7 +254,7 @@ export default function Resume3DPage() {
               关闭
             </button>
           </div>
-          <DetailContent section={selectedMeta.key} />
+          <DetailContent section={selectedMeta.key} resume={data.resume} />
         </div>
       )}
 
@@ -185,12 +265,15 @@ export default function Resume3DPage() {
   );
 }
 
-function DetailContent({ section }: { section: SectionKey }) {
-  const { resume } = mockResume;
+function DetailContent({ section, resume }: { section: SectionKey; resume: ResumeInput }) {
+  const experiences = resume.experiences ?? [];
+  const education = resume.education ?? [];
+  const skills = resume.skills ?? [];
+  const projects = resume.projects ?? [];
   if (section === "experiences") {
     return (
       <ul className="space-y-2">
-        {resume.experiences.map((e, i) => (
+        {experiences.map((e, i) => (
           <li key={i} className="border-l-2 border-[#2F6FED] pl-3">
             <div className="font-medium text-gray-800">
               {e.title}
@@ -208,7 +291,7 @@ function DetailContent({ section }: { section: SectionKey }) {
   if (section === "education") {
     return (
       <ul className="space-y-2">
-        {resume.education.map((e, i) => (
+        {education.map((e, i) => (
           <li key={i} className="border-l-2 border-[#2F6FED] pl-3">
             <div className="font-medium text-gray-800">{e.school}</div>
             <div className="text-sm text-gray-600">
@@ -223,7 +306,7 @@ function DetailContent({ section }: { section: SectionKey }) {
   if (section === "skills") {
     return (
       <div className="flex flex-wrap gap-2">
-        {resume.skills.map((s) => (
+        {skills.map((s) => (
           <span key={s} className="rounded-full bg-[#2F6FED]/10 px-3 py-1 text-sm font-medium text-[#2F6FED]">
             {s}
           </span>
@@ -233,7 +316,7 @@ function DetailContent({ section }: { section: SectionKey }) {
   }
   return (
     <ul className="space-y-2">
-      {resume.projects.map((p, i) => (
+      {projects.map((p, i) => (
         <li key={i} className="border-l-2 border-[#2F6FED] pl-3">
           <div className="font-medium text-gray-800">{p.name}</div>
           {p.description && <div className="text-sm text-gray-600">{p.description}</div>}
