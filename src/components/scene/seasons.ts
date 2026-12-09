@@ -14,17 +14,6 @@ export interface SeasonConfig {
   ginkgoLeafColors: string[];
   fallenLeafColor: string;
   waterColor: string;
-  environmentPreset:
-    | "sunset"
-    | "dawn"
-    | "night"
-    | "warehouse"
-    | "forest"
-    | "apartment"
-    | "studio"
-    | "city"
-    | "park"
-    | "lobby";
 }
 
 // 当前仅实现秋季；新增季节 = 在此对象追加一个键，类型会自动扩展。
@@ -44,7 +33,6 @@ export const SEASONS = {
     ginkgoLeafColors: ["#E8B52A", "#D9A020", "#C98B1F", "#F2C84B"],
     fallenLeafColor: "#D9A020",
     waterColor: "#3A5F6B",
-    environmentPreset: "sunset" as const,
   },
 } satisfies Record<string, SeasonConfig>;
 

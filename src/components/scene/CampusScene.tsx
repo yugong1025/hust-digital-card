@@ -125,7 +125,7 @@ export function CampusScene() {
   return (
     <group>
       {/* 光照 */}
-      <Environment preset={config.environmentPreset} />
+      <Environment files="/venice_sunset_1k.hdr" />
       <ambientLight intensity={config.ambientIntensity} />
       <directionalLight
         castShadow
