@@ -112,17 +112,17 @@ export function Pavilion({ position }: { position: [number, number, number] }) {
         return (
           <group key={i}>
             <mesh castShadow position={[x, 0.5, z]}>
-              <cylinderGeometry args={[0.04, 0.045, 0.56, 10]} />
+              <cylinderGeometry args={[0.033, 0.037, 0.56, 10]} />
               <meshStandardMaterial color={pillarColor} roughness={0.55} />
             </mesh>
             {/* 柱脚 */}
             <mesh castShadow position={[x, 0.24, z]}>
-              <cylinderGeometry args={[0.05, 0.058, 0.05, 10]} />
+              <cylinderGeometry args={[0.042, 0.05, 0.05, 10]} />
               <meshStandardMaterial color="#6B4F35" roughness={0.8} />
             </mesh>
             {/* 柱顶（斗栱简化） */}
             <mesh castShadow position={[x, 0.78, z]}>
-              <boxGeometry args={[0.09, 0.05, 0.09]} />
+              <boxGeometry args={[0.08, 0.05, 0.08]} />
               <meshStandardMaterial color="#7A3E1E" roughness={0.7} />
             </mesh>
           </group>
