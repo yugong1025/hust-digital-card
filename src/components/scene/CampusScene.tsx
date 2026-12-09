@@ -123,7 +123,7 @@ function GroundLeaves({
 
 export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
   const leafTexture = useMemo(() => createGinkgoLeafTexture(config.ginkgoLeafColors[0]), []);
-  const terrainGeom = useMemo(() => createTerrainGeometry(0), []);
+  const terrainGeom = useMemo(() => createTerrainGeometry(), []);
   const soilGeom = useMemo(() => createSoilSkirtGeometry(0.25), []);
 
   return (

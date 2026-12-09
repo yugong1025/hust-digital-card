@@ -1,13 +1,26 @@
 import * as THREE from "three";
 
+// 平滑阶跃（连续缓坡过渡）
+function smoothstep(edge0: number, edge1: number, v: number): number {
+  const t = Math.max(0, Math.min(1, (v - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+// 建筑基座平整（返回平整高度，或 null 表示非建筑区域）
+function buildingPlatform(x: number, z: number): number | null {
+  if (x > -0.75 && x < 1.75 && z > -1.6 && z < -0.9) return 0.25; // 校史馆基座
+  if (Math.hypot(x + 1.9, z + 1.15) < 1.05) return 0.37; // 亭子高台
+  return null;
+}
+
 // 树根轻微隆起（银杏树位置）
 const TREE_SPOTS: [number, number][] = [
   [-2.35, 0.2],
   [-2.2, -0.5],
   [-1.3, -1.75],
-  [2.0, 0.45],
-  [1.9, -0.25],
-  [2.15, -1.6],
+  [2.05, 0.3],
+  [1.98, -0.35],
+  [2.2, -1.5],
 ];
 
 function treeMound(x: number, z: number): number {
@@ -19,34 +32,33 @@ function treeMound(x: number, z: number): number {
   return h;
 }
 
-// 非常轻微的不规则起伏
-function subtleNoise(x: number, z: number): number {
-  return 0.012 * Math.sin(x * 1.7 + 1.3) * Math.cos(z * 1.9 + 0.7) + 0.008 * Math.sin(x * 3.1 - z * 2.3);
-}
-
-// 地势起伏：柔和、连续，幅度控制在短边（3.4）的约 1.5% 以内
+// 校园地势（以总宽 W=5 为参照的比例高程，五区设计 + 平滑插值）
 export function terrainHeight(x: number, z: number): number {
+  // 建筑基座（校史馆 +0.25、亭子 +0.37 平整）
+  const bp = buildingPlatform(x, z);
+  if (bp !== null) return bp;
+
   let h = 0;
 
-  // 最左侧略高（x<-0.4 往左 +0.05）
-  if (x < -0.4) h += 0.05 * Math.min(1, (-x - 0.4) / 2.1);
+  // 后方建筑高地：从前景 z=0.25 向后 z=-1.3 平滑升高到 +0.25
+  const backT = 1 - smoothstep(-1.3, 0.25, z);
+  h += 0.25 * backT;
 
-  // 最右侧略升（x>0.7 往右 +0.04）
-  if (x > 0.7) h += 0.04 * Math.min(1, (x - 0.7) / 1.8);
+  // 亭子独立高台（在高地上局部再抬 +0.12，总约 +0.37）
+  const pav = Math.hypot((x + 1.9) / 0.75, (z + 1.15) / 0.55);
+  h += 0.12 * Math.max(0, 1 - smoothstep(0.75, 1.05, pav));
 
-  // 水池附近轻微凹陷（-0.05）
-  const pondD = Math.hypot((x + 1.2) / 1.15, (z - 0.4) / 0.9);
-  h -= 0.05 * Math.max(0, 1 - pondD);
+  // 池塘低洼区（-0.15）
+  const pond = Math.hypot((x + 1.2) / 1.1, (z - 0.4) / 0.85);
+  h -= 0.15 * Math.max(0, 1 - pond);
 
-  // 校史馆前轻微低洼（-0.06）+ 微小波浪
-  const frontD = Math.hypot((x - 0.5) / 1.6, (z + 0.25) / 1.1);
-  const front = Math.max(0, 1 - frontD);
-  h -= 0.06 * front;
-  h += 0.012 * Math.sin(x * 5.5 + z * 3.0) * front;
+  // 右侧自然小丘（+0.15）
+  const hill = Math.hypot((x - 1.75) / 1.15, (z - 0.1) / 0.9);
+  h += 0.15 * Math.max(0, 1 - hill);
 
-  // 树根隆起 + 轻微起伏
+  // 树根隆起 + 极轻自然起伏
   h += treeMound(x, z);
-  h += subtleNoise(x, z);
+  h += 0.006 * Math.sin(x * 1.7 + 1.3) * Math.cos(z * 1.9 + 0.7);
 
   return h;
 }
@@ -58,21 +70,14 @@ export function inPond(x: number, z: number): boolean {
   return dx * dx + dz * dz < 1;
 }
 
-// 生成带地势起伏的地面网格（5×3.4，y-up），yOffset 用于绒毛层逐层抬高
-export function createTerrainGeometry(
-  yOffset = 0,
-  segW = 80,
-  segD = 56,
-  skipPond = false,
-): THREE.PlaneGeometry {
+// 生成带地势起伏的地面网格（5×3.4，y-up）
+export function createTerrainGeometry(segW = 80, segD = 56): THREE.PlaneGeometry {
   const g = new THREE.PlaneGeometry(5, 3.4, segW, segD);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const worldX = pos.getX(i);
     const worldZ = -pos.getY(i); // rotateX(-π/2) 后 z = -y
-    let h = terrainHeight(worldX, worldZ) + yOffset;
-    if (skipPond && inPond(worldX, worldZ)) h = -0.6; // 水池处下沉，隐藏绒毛避免湖水变绿
-    pos.setZ(i, h);
+    pos.setZ(i, terrainHeight(worldX, worldZ));
   }
   g.rotateX(-Math.PI / 2);
   g.computeVertexNormals();
