@@ -25,10 +25,12 @@ import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
 const config = SEASONS[DEFAULT_SEASON];
 const PEDESTAL_TOP = 0.87;
 
-type ViewName = "front" | "side" | "top";
+type ViewName = "front" | "leftFront" | "rightFront" | "side" | "top";
 const VIEWS: Record<ViewName, { pos: [number, number, number]; target: [number, number, number] }> = {
   front: { pos: [3, 1.7, 5.5], target: [0, 0.5, 0] },
-  side: { pos: [5.5, 2.6, 2.5], target: [0, 0.4, 0] },
+  leftFront: { pos: [-4.6, 2.4, 3.1], target: [0, 0.4, 0] },
+  rightFront: { pos: [4.6, 2.4, 3.1], target: [0, 0.4, 0] },
+  side: { pos: [6, 1.4, 0.4], target: [0, 0.2, 0] },
   top: { pos: [0.4, 7, 0.6], target: [0, 0, 0] },
 };
 
@@ -475,7 +477,9 @@ export default function FlipCard() {
             {(
               [
                 ["front", "正面"],
-                ["side", "斜侧"],
+                ["leftFront", "左前"],
+                ["rightFront", "右前"],
+                ["side", "侧面"],
                 ["top", "俯视"],
               ] as [ViewName, string][]
             ).map(([name, label]) => (

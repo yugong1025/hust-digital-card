@@ -92,51 +92,78 @@ export function createTerrainGeometry(segW = 80, segD = 56): THREE.PlaneGeometry
   return g;
 }
 
-// 土壤侧壁 + 底部（地形块的立体体积，侧壁顶部随地形起伏）
-export function createSoilSkirtGeometry(thickness: number, seg = 48): THREE.BufferGeometry {
+// 悬浮岛底座（侧壁随地形起伏 + 向下锥形收窄 + 三层土壤剖面顶点色 + 封闭底）
+export function createIslandBaseGeometry(
+  thickness = 0.26,
+  taper = 0.85,
+  seg = 40,
+): THREE.BufferGeometry {
   const x0 = -2.5;
   const x1 = 2.5;
   const z0 = -1.7;
   const z1 = 1.7;
-  const by = -thickness;
+  const by = -thickness; // 底部（固定，支座贴附面）
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+
+  // 三层土壤：表层深棕 / 主要棕褐 / 深层深棕
+  const topsoil = new THREE.Color("#5D4230");
+  const main = new THREE.Color("#7A5C43");
+  const deep = new THREE.Color("#453224");
+
   const positions: number[] = [];
+  const colors: number[] = [];
   const indices: number[] = [];
 
   const addWall = (pts: [number, number][]) => {
     const start = positions.length / 3;
     for (const [x, z] of pts) {
-      positions.push(x, terrainHeight(x, z), z); // 顶
-      positions.push(x, by, z); // 底
+      const topY = terrainHeight(x, z);
+      const thick = topY - by; // 该处实际厚度
+      const midDepth = Math.min(0.14, thick * 0.5); // 主要土层深度（薄处按比例）
+      const midY = topY - midDepth;
+      const midTaper = taper + (1 - taper) * 0.55; // 中间层轻度收窄
+
+      // 顶（全轮廓）/ 中（轻收窄）/ 底（收窄）
+      positions.push(x, topY, z);
+      positions.push(cx + (x - cx) * midTaper, midY, cz + (z - cz) * midTaper);
+      positions.push(cx + (x - cx) * taper, by, cz + (z - cz) * taper);
+      colors.push(...topsoil.toArray(), ...main.toArray(), ...deep.toArray());
     }
     for (let i = 0; i < pts.length - 1; i++) {
-      const t0 = start + i * 2;
-      const b0 = t0 + 1;
-      const t1 = start + (i + 1) * 2;
-      const b1 = t1 + 1;
-      indices.push(t0, b0, b1, t0, b1, t1);
+      const a = start + i * 3;
+      const b = start + (i + 1) * 3;
+      indices.push(a, a + 1, b + 1, a, b + 1, b);
     }
   };
 
-  const ex0: [number, number][] = [];
-  for (let i = 0; i <= seg; i++) ex0.push([x0, z0 + ((z1 - z0) * i) / seg]);
-  addWall(ex0);
-  const ex1: [number, number][] = [];
-  for (let i = 0; i <= seg; i++) ex1.push([x1, z1 - ((z1 - z0) * i) / seg]);
-  addWall(ex1);
-  const ez0: [number, number][] = [];
-  for (let i = 0; i <= seg; i++) ez0.push([x0 + ((x1 - x0) * i) / seg, z0]);
-  addWall(ez0);
-  const ez1: [number, number][] = [];
-  for (let i = 0; i <= seg; i++) ez1.push([x1 - ((x1 - x0) * i) / seg, z1]);
-  addWall(ez1);
+  const wall = (pts: [number, number][]) => addWall(pts);
+  const e0: [number, number][] = [];
+  for (let i = 0; i <= seg; i++) e0.push([x0, z0 + ((z1 - z0) * i) / seg]);
+  wall(e0);
+  const e1: [number, number][] = [];
+  for (let i = 0; i <= seg; i++) e1.push([x1, z1 - ((z1 - z0) * i) / seg]);
+  wall(e1);
+  const e2: [number, number][] = [];
+  for (let i = 0; i <= seg; i++) e2.push([x0 + ((x1 - x0) * i) / seg, z0]);
+  wall(e2);
+  const e3: [number, number][] = [];
+  for (let i = 0; i <= seg; i++) e3.push([x1 - ((x1 - x0) * i) / seg, z1]);
+  wall(e3);
 
-  // 底部（朝下）
+  // 底部封口（收窄后的矩形，朝下）
   const b = positions.length / 3;
-  positions.push(x0, by, z0, x1, by, z0, x1, by, z1, x0, by, z1);
+  const bx0 = cx + (x0 - cx) * taper;
+  const bx1 = cx + (x1 - cx) * taper;
+  const bz0 = cz + (z0 - cz) * taper;
+  const bz1 = cz + (z1 - cz) * taper;
+  positions.push(bx0, by, bz0, bx1, by, bz0, bx1, by, bz1, bx0, by, bz1);
+  colors.push(...deep.toArray(), ...deep.toArray(), ...deep.toArray(), ...deep.toArray());
   indices.push(b, b + 2, b + 1, b, b + 3, b + 2);
 
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   g.setIndex(indices);
   g.computeVertexNormals();
   return g;
