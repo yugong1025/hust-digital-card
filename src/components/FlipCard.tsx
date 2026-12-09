@@ -17,10 +17,12 @@ import {
 } from "@react-three/drei";
 import * as THREE from "three";
 import type { Group } from "three";
+import { useRouter } from "next/navigation";
 import { CampusScene } from "./scene/CampusScene";
 import type { QrGrid } from "./scene/Vegetation";
 import { createGinkgoLeafTexture } from "./scene/leafTexture";
 import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
+import { useAuth } from "./AuthProvider";
 
 const config = SEASONS[DEFAULT_SEASON];
 const PEDESTAL_TOP = 0.87;
@@ -294,6 +296,8 @@ function Card({
 }
 
 export default function FlipCard() {
+  const router = useRouter();
+  const { profile, loading, loggedIn } = useAuth();
   const [flipped, setFlipped] = useState(false);
   const [view, setView] = useState<ViewName>("front");
   const [mode, setMode] = useState<Mode>("orbit");
@@ -469,8 +473,17 @@ export default function FlipCard() {
       {!flipped && (
         <>
           <div className="pointer-events-none absolute inset-0">
-            <div className="absolute left-6 top-6 select-none whitespace-nowrap rounded-full bg-black/35 px-4 py-2 text-sm font-semibold text-white backdrop-blur">
-              华科学子 · 昵称
+            <div
+              onClick={() => router.push(loggedIn ? "/profile" : "/login")}
+              className="pointer-events-auto absolute left-6 top-6 cursor-pointer select-none whitespace-nowrap rounded-full bg-black/35 px-4 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-black/55"
+            >
+              {loading
+                ? "华科学子 · …"
+                : !loggedIn
+                  ? "华科学子 · 登录"
+                  : profile?.name
+                    ? `华科学子 · ${profile.name}${profile.college ? ` · ${profile.college}` : ""}`
+                    : "华科学子 · 完善档案"}
             </div>
           </div>
           <div className="absolute bottom-5 right-5 flex gap-2">
