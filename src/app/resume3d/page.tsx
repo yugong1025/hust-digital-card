@@ -213,7 +213,7 @@ export default function Resume3DPage() {
       {/* 去填写简历（示例数据提示） */}
       {!hasRealResume && (
         <Link
-          href="/profile"
+          href="/resume/edit"
           className="absolute left-5 top-5 z-10 flex items-center gap-1.5 rounded-full bg-black/40 px-4 py-2 text-sm backdrop-blur transition hover:bg-black/60"
         >
           <span className="text-white/70">当前为示例数据</span>
