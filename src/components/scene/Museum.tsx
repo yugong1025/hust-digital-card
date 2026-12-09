@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 
-const steel = "#C0392B";
+const steel = "#B03A2E";
 
 // x-y 平面红钢梁（from→to）
 function Beam2D({
@@ -21,7 +21,7 @@ function Beam2D({
   return (
     <mesh position={[(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 0]} rotation={[0, 0, angle]}>
       <boxGeometry args={[len, thickness, thickness]} />
-      <meshStandardMaterial color={steel} roughness={0.45} metalness={0.3} />
+      <meshStandardMaterial color={steel} roughness={0.4} metalness={0.55} />
     </mesh>
   );
 }
