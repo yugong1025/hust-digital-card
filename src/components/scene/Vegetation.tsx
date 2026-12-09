@@ -9,8 +9,8 @@ export type QrGrid = (0 | 1)[][];
 // 二维码花田（右下角）
 const QR_REGION = { cx: 1.3, cz: 0.85, size: 1.1 };
 
-// 样板区域：右侧前景约 10% 草地区
-const SAMPLE_REGION = { x0: 1.3, x1: 2.0, z0: 0.4, z1: 1.1 };
+// 全场景草地区（整个底板）
+const GROUND_REGION = { x0: -2.5, x1: 2.5, z0: -1.7, z1: 1.7 };
 
 // 固定随机种子
 function mulberry32(seed: number) {
@@ -43,6 +43,15 @@ function avoid(x: number, z: number): boolean {
   if (x > -0.7 && x < 1.7 && z > -1.6 && z < -0.95) return true;
   if (Math.hypot(x + 1.9, z + 1.15) < 1.05) return true;
   return false;
+}
+
+// 建筑附近压低草高（只留低中层，不挡墙体/入口/立柱）
+function heightFactor(x: number, z: number): number {
+  const md = Math.hypot((x - 0.5) / 2.3, (z + 1.2) / 1.7);
+  if (md < 1) return 0.55;
+  const pd = Math.hypot(x + 1.9, z + 1.15) / 1.7;
+  if (pd < 1) return 0.55;
+  return 1;
 }
 
 const BLADE_GREENS = ["#5A8A3C", "#6B9A4A", "#4E7A34", "#7FA04F", "#8A9A3C", "#A8983A"];
@@ -79,7 +88,8 @@ function generateBlades(
     // 高度分层：低 45% / 中 40% / 高 15%
     const r = rng();
     const hBase =
-      r < 0.45 ? 0.1 + rng() * 0.03 : r < 0.85 ? 0.18 + rng() * 0.06 : 0.3 + rng() * 0.1;
+      (r < 0.45 ? 0.1 + rng() * 0.03 : r < 0.85 ? 0.18 + rng() * 0.06 : 0.3 + rng() * 0.1) *
+      heightFactor(cx, cz);
     const lean = r < 0.85 ? 0.28 + rng() * 0.2 : 0.42 + rng() * 0.15;
 
     for (let b = 0; b < n; b++) {
@@ -204,8 +214,8 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
 }
 
 export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
-  // 样板：密集连片草叶（固定种子）
-  const blades = useMemo(() => generateBlades(42, SAMPLE_REGION, 55), []);
+  // 全场景密集连片草叶（固定种子）
+  const blades = useMemo(() => generateBlades(42, GROUND_REGION, 42), []);
 
   return (
     <group>
