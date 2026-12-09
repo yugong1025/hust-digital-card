@@ -179,9 +179,9 @@ export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
       <GinkgoTree position={[-2.35, terrainHeight(-2.35, 0.2), 0.2]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[-2.2, terrainHeight(-2.2, -0.5), -0.5]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[-1.3, terrainHeight(-1.3, -1.75), -1.75]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[2.0, terrainHeight(2.0, 0.45), 0.45]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[1.9, terrainHeight(1.9, -0.25), -0.25]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[2.15, terrainHeight(2.15, -1.6), -1.6]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[2.05, terrainHeight(2.05, 0.3), 0.3]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[1.98, terrainHeight(1.98, -0.35), -0.35]} scale={0.74} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[2.2, terrainHeight(2.2, -1.5), -1.5]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
 
       {/* 右下角空地：草地 + 绒毛 + 灌木 + 二维码白花 */}
       <Vegetation flowerGrid={flowerGrid ?? null} />

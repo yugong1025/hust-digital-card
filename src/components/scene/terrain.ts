@@ -1,5 +1,29 @@
 import * as THREE from "three";
 
+// 树根轻微隆起（银杏树位置）
+const TREE_SPOTS: [number, number][] = [
+  [-2.35, 0.2],
+  [-2.2, -0.5],
+  [-1.3, -1.75],
+  [2.0, 0.45],
+  [1.9, -0.25],
+  [2.15, -1.6],
+];
+
+function treeMound(x: number, z: number): number {
+  let h = 0;
+  for (const [tx, tz] of TREE_SPOTS) {
+    const d = Math.hypot(x - tx, z - tz) / 0.45;
+    h += 0.03 * Math.max(0, 1 - d);
+  }
+  return h;
+}
+
+// 非常轻微的不规则起伏
+function subtleNoise(x: number, z: number): number {
+  return 0.012 * Math.sin(x * 1.7 + 1.3) * Math.cos(z * 1.9 + 0.7) + 0.008 * Math.sin(x * 3.1 - z * 2.3);
+}
+
 // 地势起伏：柔和、连续，幅度控制在短边（3.4）的约 1.5% 以内
 export function terrainHeight(x: number, z: number): number {
   let h = 0;
@@ -19,6 +43,10 @@ export function terrainHeight(x: number, z: number): number {
   const front = Math.max(0, 1 - frontD);
   h -= 0.06 * front;
   h += 0.012 * Math.sin(x * 5.5 + z * 3.0) * front;
+
+  // 树根隆起 + 轻微起伏
+  h += treeMound(x, z);
+  h += subtleNoise(x, z);
 
   return h;
 }

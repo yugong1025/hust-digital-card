@@ -32,24 +32,24 @@ type Rock = {
 };
 
 const ROCKS: Rock[] = [
-  // 大型景观石（前侧·观察者方向，3 块，视觉主体）
-  { a: 0.32 * Math.PI, r: 1.06, s: [0.3, 0.22, 0.26], color: "#787A72", sink: 0.05, angular: true },
-  { a: 0.55 * Math.PI, r: 1.1, s: [0.34, 0.25, 0.3], color: "#8F9188", sink: 0.06, angular: true },
-  { a: 0.76 * Math.PI, r: 1.04, s: [0.26, 0.2, 0.24], color: "#6E7169", sink: 0.04, angular: false },
-  // 中型石块（左右两端 + 穿插，约 6 块）
-  { a: 0.06 * Math.PI, r: 1.06, s: [0.14, 0.11, 0.13], color: "#8A8C84", sink: 0.02, angular: true },
-  { a: 0.9 * Math.PI, r: 1.08, s: [0.16, 0.12, 0.14], color: "#7E8078", sink: 0.02, angular: false },
-  { a: 1.02 * Math.PI, r: 1.05, s: [0.13, 0.1, 0.12], color: "#919388", sink: 0.02, angular: true },
-  { a: 1.13 * Math.PI, r: 1.1, s: [0.14, 0.11, 0.13], color: "#7C7E76", sink: 0.02, angular: false },
-  { a: 0.16 * Math.PI, r: 1.12, s: [0.12, 0.09, 0.11], color: "#898B82", sink: 0.02, angular: true },
-  { a: 1.5 * Math.PI, r: 1.04, s: [0.13, 0.1, 0.12], color: "#84867E", sink: 0.02, angular: false },
-  // 小型碎石（填补空隙，约 4 块）
+  // 大型主景观石（前侧·观察者方向，3 块，1.6x）
+  { a: 0.32 * Math.PI, r: 1.06, s: [0.48, 0.35, 0.42], color: "#787A72", sink: 0.08, angular: true },
+  { a: 0.55 * Math.PI, r: 1.1, s: [0.54, 0.4, 0.48], color: "#8F9188", sink: 0.09, angular: true },
+  { a: 0.76 * Math.PI, r: 1.04, s: [0.42, 0.32, 0.38], color: "#6E7169", sink: 0.06, angular: false },
+  // 中型石块（左右两端 + 穿插，约 6 块，1.4x）
+  { a: 0.06 * Math.PI, r: 1.06, s: [0.2, 0.15, 0.18], color: "#8A8C84", sink: 0.03, angular: true },
+  { a: 0.9 * Math.PI, r: 1.08, s: [0.22, 0.17, 0.2], color: "#7E8078", sink: 0.03, angular: false },
+  { a: 1.02 * Math.PI, r: 1.05, s: [0.18, 0.14, 0.17], color: "#919388", sink: 0.03, angular: true },
+  { a: 1.13 * Math.PI, r: 1.1, s: [0.2, 0.15, 0.18], color: "#7C7E76", sink: 0.03, angular: false },
+  { a: 0.16 * Math.PI, r: 1.12, s: [0.17, 0.13, 0.15], color: "#898B82", sink: 0.03, angular: true },
+  { a: 1.5 * Math.PI, r: 1.04, s: [0.18, 0.14, 0.17], color: "#84867E", sink: 0.03, angular: false },
+  // 小型碎石（保留少量，填补空隙）
   { a: 0.42 * Math.PI, r: 1.0, s: [0.055, 0.042, 0.05], color: "#84867E", sink: 0.012, angular: false },
   { a: 0.66 * Math.PI, r: 1.02, s: [0.05, 0.038, 0.046], color: "#797B73", sink: 0.01, angular: true },
   { a: 0.2 * Math.PI, r: 1.04, s: [0.048, 0.036, 0.044], color: "#8E9088", sink: 0.01, angular: false },
-  // 靠近水边、底部浸入浅水（2 块）
-  { a: 0.48 * Math.PI, r: 0.94, s: [0.11, 0.08, 0.1], color: "#6B6D65", sink: 0.0, angular: false },
-  { a: 0.82 * Math.PI, r: 0.9, s: [0.09, 0.07, 0.085], color: "#82847B", sink: 0.0, angular: true },
+  // 靠近水边、底部浸入浅水（2 块，1.3x）
+  { a: 0.48 * Math.PI, r: 0.94, s: [0.14, 0.1, 0.13], color: "#6B6D65", sink: 0.0, angular: false },
+  { a: 0.82 * Math.PI, r: 0.9, s: [0.12, 0.09, 0.11], color: "#82847B", sink: 0.0, angular: true },
 ];
 
 // 岸边草（少量点缀）
