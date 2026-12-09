@@ -78,3 +78,53 @@ export function createTerrainGeometry(
   g.computeVertexNormals();
   return g;
 }
+
+// 土壤侧壁 + 底部（地形块的立体体积，侧壁顶部随地形起伏）
+export function createSoilSkirtGeometry(thickness: number, seg = 48): THREE.BufferGeometry {
+  const x0 = -2.5;
+  const x1 = 2.5;
+  const z0 = -1.7;
+  const z1 = 1.7;
+  const by = -thickness;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  const addWall = (pts: [number, number][]) => {
+    const start = positions.length / 3;
+    for (const [x, z] of pts) {
+      positions.push(x, terrainHeight(x, z), z); // 顶
+      positions.push(x, by, z); // 底
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      const t0 = start + i * 2;
+      const b0 = t0 + 1;
+      const t1 = start + (i + 1) * 2;
+      const b1 = t1 + 1;
+      indices.push(t0, b0, b1, t0, b1, t1);
+    }
+  };
+
+  const ex0: [number, number][] = [];
+  for (let i = 0; i <= seg; i++) ex0.push([x0, z0 + ((z1 - z0) * i) / seg]);
+  addWall(ex0);
+  const ex1: [number, number][] = [];
+  for (let i = 0; i <= seg; i++) ex1.push([x1, z1 - ((z1 - z0) * i) / seg]);
+  addWall(ex1);
+  const ez0: [number, number][] = [];
+  for (let i = 0; i <= seg; i++) ez0.push([x0 + ((x1 - x0) * i) / seg, z0]);
+  addWall(ez0);
+  const ez1: [number, number][] = [];
+  for (let i = 0; i <= seg; i++) ez1.push([x1 - ((x1 - x0) * i) / seg, z1]);
+  addWall(ez1);
+
+  // 底部（朝下）
+  const b = positions.length / 3;
+  positions.push(x0, by, z0, x1, by, z0, x1, by, z1, x0, by, z1);
+  indices.push(b, b + 2, b + 1, b, b + 3, b + 2);
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}

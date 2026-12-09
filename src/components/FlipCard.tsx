@@ -273,7 +273,7 @@ function Card({
       }}
     >
       <CampusScene flowerGrid={flowerGrid} />
-      <group position={[0, -0.06, 0]} rotation={[Math.PI, 0, 0]}>
+      <group position={[0, -0.3, 0]} rotation={[Math.PI, 0, 0]}>
         <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[5, 3.4]} />
           <meshStandardMaterial color="#E9F0FE" roughness={0.9} />

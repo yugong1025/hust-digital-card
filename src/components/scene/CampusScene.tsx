@@ -11,7 +11,7 @@ import { Museum } from "./Museum";
 import { Pavilion } from "./Pavilion";
 import { Pond } from "./Pond";
 import { Vegetation, type QrGrid } from "./Vegetation";
-import { createTerrainGeometry, terrainHeight } from "./terrain";
+import { createTerrainGeometry, terrainHeight, createSoilSkirtGeometry } from "./terrain";
 
 const config = SEASONS[DEFAULT_SEASON];
 
@@ -124,6 +124,7 @@ function GroundLeaves({
 export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
   const leafTexture = useMemo(() => createGinkgoLeafTexture(config.ginkgoLeafColors[0]), []);
   const terrainGeom = useMemo(() => createTerrainGeometry(0), []);
+  const soilGeom = useMemo(() => createSoilSkirtGeometry(0.25), []);
 
   return (
     <group>
@@ -150,6 +151,10 @@ export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
       {/* 草坪底座（地势起伏） */}
       <mesh geometry={terrainGeom} receiveShadow>
         <meshStandardMaterial color={config.groundColor} roughness={0.95} />
+      </mesh>
+      {/* 土壤侧壁 + 底部（立体土地体积） */}
+      <mesh geometry={soilGeom} receiveShadow>
+        <meshStandardMaterial color="#7A5C43" roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
 
       {/* 喻家山（背景，随地形） */}
