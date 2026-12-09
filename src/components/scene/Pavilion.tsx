@@ -6,19 +6,22 @@ import {
   buildRoofTileMatrices,
   buildRidgeMatrices,
   buildRafterMatrices,
+  createTileGeometry,
   tileColor,
 } from "./roof";
 
-// 通用实例化部件：单位立方体 → 按矩阵定位/定向/缩放
+// 通用实例化部件：几何体 → 按矩阵定位/定向/缩放
 function Instanced({
   matrices,
   color,
+  geometry,
   roughness = 0.85,
   varyColor = false,
   castShadow = true,
 }: {
   matrices: THREE.Matrix4[];
   color: string;
+  geometry: THREE.BufferGeometry;
   roughness?: number;
   varyColor?: boolean;
   castShadow?: boolean;
@@ -36,27 +39,36 @@ function Instanced({
   }, [matrices, varyColor]);
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, matrices.length]} castShadow={castShadow} receiveShadow>
-      <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial color={varyColor ? "#FFFFFF" : color} roughness={roughness} metalness={0} />
+      <primitive object={geometry} attach="geometry" />
+      <meshStandardMaterial color={varyColor ? "#FFFFFF" : color} roughness={roughness} metalness={0} side={THREE.DoubleSide} />
     </instancedMesh>
   );
 }
 
-// 单层六角锥屋顶（瓦片 + 屋脊 + 底衬）
+// 单层六角锥屋顶（筒瓦 + 屋脊 + 底衬）
 function Roof({
   radius,
   baseY,
   apexY,
+  cols,
   rows,
   woodColor,
+  tileGeom,
+  ridgeGeom,
 }: {
   radius: number;
   baseY: number;
   apexY: number;
+  cols: number;
   rows: number;
   woodColor: string;
+  tileGeom: THREE.BufferGeometry;
+  ridgeGeom: THREE.BufferGeometry;
 }) {
-  const tileMatrices = useMemo(() => buildRoofTileMatrices(radius, baseY, apexY, rows), [radius, baseY, apexY, rows]);
+  const tileMatrices = useMemo(
+    () => buildRoofTileMatrices(radius, baseY, apexY, cols, rows),
+    [radius, baseY, apexY, cols, rows],
+  );
   const ridgeMatrices = useMemo(() => buildRidgeMatrices(radius, baseY, apexY), [radius, baseY, apexY]);
 
   return (
@@ -66,10 +78,10 @@ function Roof({
         <coneGeometry args={[radius, apexY - baseY, 6]} />
         <meshStandardMaterial color={woodColor} roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
-      {/* 陶土瓦片 */}
-      <Instanced matrices={tileMatrices} color="#B5672A" roughness={0.75} varyColor />
+      {/* 陶土筒瓦 */}
+      <Instanced matrices={tileMatrices} geometry={tileGeom} color="#B5672A" roughness={0.72} varyColor />
       {/* 屋脊瓦 */}
-      <Instanced matrices={ridgeMatrices} color="#8A4A22" roughness={0.7} />
+      <Instanced matrices={ridgeMatrices} geometry={ridgeGeom} color="#8A4A22" roughness={0.7} />
     </group>
   );
 }
@@ -80,6 +92,9 @@ export function Pavilion({ position }: { position: [number, number, number] }) {
   const pillarRadius = 0.6;
 
   const rafterMatrices = useMemo(() => buildRafterMatrices(24, 0.35, 0.95, 0.87), []);
+  const tileGeom = useMemo(() => createTileGeometry(), []);
+  const ridgeGeom = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const rafterGeom = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
 
   return (
     <group position={position}>
@@ -127,13 +142,13 @@ export function Pavilion({ position }: { position: [number, number, number] }) {
       </mesh>
 
       {/* 屋檐下椽子（辐射细梁，仰视可见） */}
-      <Instanced matrices={rafterMatrices} color="#8A5A32" roughness={0.9} />
+      <Instanced matrices={rafterMatrices} geometry={rafterGeom} color="#8A5A32" roughness={0.9} />
 
-      {/* 下层屋顶（瓦片 + 屋脊） */}
-      <Roof radius={0.92} baseY={0.9} apexY={1.42} rows={6} woodColor="#7A4A28" />
+      {/* 下层屋顶（筒瓦 + 屋脊） */}
+      <Roof radius={0.92} baseY={0.9} apexY={1.42} cols={6} rows={6} woodColor="#7A4A28" tileGeom={tileGeom} ridgeGeom={ridgeGeom} />
 
-      {/* 上层屋顶（瓦片 + 屋脊） */}
-      <Roof radius={0.5} baseY={1.34} apexY={1.66} rows={4} woodColor="#7A4A28" />
+      {/* 上层屋顶（筒瓦 + 屋脊） */}
+      <Roof radius={0.5} baseY={1.34} apexY={1.66} cols={4} rows={4} woodColor="#7A4A28" tileGeom={tileGeom} ridgeGeom={ridgeGeom} />
 
       {/* 宝顶（尖 + 球） */}
       <mesh castShadow position={[0, 1.74, 0]}>
