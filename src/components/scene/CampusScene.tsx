@@ -10,6 +10,7 @@ import { GinkgoTree } from "./GinkgoTree";
 import { Museum } from "./Museum";
 import { Pavilion } from "./Pavilion";
 import { Pond } from "./Pond";
+import { Vegetation, type QrGrid } from "./Vegetation";
 
 const config = SEASONS[DEFAULT_SEASON];
 
@@ -119,7 +120,7 @@ function GroundLeaves({
   );
 }
 
-export function CampusScene() {
+export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
   const leafTexture = useMemo(() => createGinkgoLeafTexture(config.ginkgoLeafColors[0]), []);
 
   return (
@@ -188,6 +189,9 @@ export function CampusScene() {
       <GinkgoTree position={[2.0, 0, 0.45]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[1.9, 0, -0.25]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[2.15, 0, -1.6]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+
+      {/* 右下角空地：草地 + 绒毛 + 灌木 + 二维码白花 */}
+      <Vegetation flowerGrid={flowerGrid ?? null} />
 
       {/* 落叶系统 */}
       <FallingLeaves count={40} texture={leafTexture} bounds={{ x: 2.4, z: 1.6, y: 1.8 }} />

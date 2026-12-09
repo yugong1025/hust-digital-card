@@ -18,6 +18,7 @@ import {
 import * as THREE from "three";
 import type { Group } from "three";
 import { CampusScene } from "./scene/CampusScene";
+import type { QrGrid } from "./scene/Vegetation";
 import { createGinkgoLeafTexture } from "./scene/leafTexture";
 import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
 
@@ -213,16 +214,42 @@ type Status = "idle" | "scanning" | "loading" | "done" | "error";
 type Mode = "orbit" | "walk";
 type TransformMode = "translate" | "rotate" | "scale";
 
+// 离屏 canvas 提取二维码灰度 mask（深色格=1）
+function extractQrGrid(img: HTMLImageElement, n: number): QrGrid {
+  const size = 264;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(img, 0, 0, size, size);
+  const data = ctx.getImageData(0, 0, size, size).data;
+  const grid: QrGrid = [];
+  const cell = size / n;
+  for (let r = 0; r < n; r++) {
+    const row: (0 | 1)[] = [];
+    for (let col = 0; col < n; col++) {
+      const x = Math.floor(col * cell + cell / 2);
+      const y = Math.floor(r * cell + cell / 2);
+      const idx = (y * size + x) * 4;
+      const lum = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
+      row.push(lum < 128 ? 1 : 0);
+    }
+    grid.push(row);
+  }
+  return grid;
+}
+
 function Card({
   flipped,
   onFlip,
   modelUrl,
   placementRef,
+  flowerGrid,
 }: {
   flipped: boolean;
   onFlip: () => void;
   modelUrl: string | null;
   placementRef: React.RefObject<Group | null>;
+  flowerGrid: QrGrid | null;
 }) {
   const group = useRef<Group>(null);
   const target = useRef(0);
@@ -245,7 +272,7 @@ function Card({
         onFlip();
       }}
     >
-      <CampusScene />
+      <CampusScene flowerGrid={flowerGrid} />
       <group position={[0, -0.06, 0]} rotation={[Math.PI, 0, 0]}>
         <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[5, 3.4]} />
@@ -284,6 +311,18 @@ export default function FlipCard() {
   const placementRef = useRef<Group | null>(null);
   const dragStart = useRef<TransformState>(DEFAULT_TRANSFORM);
   const [walkLeafTexture, setWalkLeafTexture] = useState<THREE.Texture | null>(null);
+  const [flowerGrid, setFlowerGrid] = useState<QrGrid | null>(null);
+  const qrFileRef = useRef<HTMLInputElement>(null);
+
+  function handleQrFile(file: File) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      setFlowerGrid(extractQrGrid(img, 33));
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }
 
   // 客户端懒创建落叶纹理（SSR 无 document）
   useEffect(() => {
@@ -397,7 +436,7 @@ export default function FlipCard() {
     <div className="relative h-full w-full">
       <Canvas shadows camera={{ position: [3, 1.7, 5.5], fov: 40 }}>
         <color attach="background" args={[config.skyColor]} />
-        <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} modelUrl={modelUrl} placementRef={placementRef} />
+        <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} modelUrl={modelUrl} placementRef={placementRef} flowerGrid={flowerGrid} />
 
         {editing && (
           <TransformControls
@@ -450,6 +489,38 @@ export default function FlipCard() {
                 {label}
               </button>
             ))}
+          </div>
+
+          {/* 右侧侧边栏：导入微信二维码 */}
+          <div className="absolute right-5 top-1/2 z-10 flex -translate-y-1/2 flex-col items-end gap-2">
+            <input
+              ref={qrFileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleQrFile(f);
+                e.target.value = "";
+              }}
+            />
+            <button
+              onClick={() => qrFileRef.current?.click()}
+              className="rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
+            >
+              导入微信二维码
+            </button>
+            {flowerGrid && (
+              <button
+                onClick={() => setFlowerGrid(null)}
+                className="rounded-full bg-white/70 px-4 py-2 text-xs text-gray-500 transition hover:bg-white"
+              >
+                清除白花
+              </button>
+            )}
+            <p className="max-w-[160px] rounded bg-black/40 px-2 py-1 text-right text-[11px] leading-tight text-white/80">
+              俯视视角下，白花拼成你的微信二维码
+            </p>
           </div>
         </>
       )}
