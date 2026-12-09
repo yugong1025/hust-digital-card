@@ -2,14 +2,15 @@
 
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-
-// 右下角空地区域（草地）
-const GRASS_REGION = { x0: 0.6, x1: 2.0, z0: 0.15, z1: 1.6 };
-// 二维码花田（正方形，在草地内）
-const QR_REGION = { cx: 1.3, cz: 0.85, size: 1.1 };
+import { terrainHeight, inPond, createTerrainGeometry } from "./terrain";
 
 const GRASS_COUNT = 330000;
-const SHELL_LAYERS = 24;
+const SHELL_LAYERS = 20;
+const GROUND_W = 5;
+const GROUND_D = 3.4;
+
+// 二维码花田（右下角正方形）
+const QR_REGION = { cx: 1.3, cz: 0.85, size: 1.1 };
 
 export type QrGrid = (0 | 1)[][];
 
@@ -29,7 +30,7 @@ function createGrassGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-// 草/绒毛 alpha 贴图（随机草叶笔触）
+// 草/绒毛 alpha 贴图（深一档绿色）
 function createGrassTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
@@ -39,9 +40,9 @@ function createGrassTexture(): THREE.CanvasTexture {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
     const len = 4 + Math.random() * 16;
-    const g = 108 + Math.random() * 80;
+    const g = 80 + Math.random() * 55;
     const a = 0.25 + Math.random() * 0.6;
-    ctx.strokeStyle = `rgba(${34 + Math.random() * 26}, ${g}, ${28 + Math.random() * 26}, ${a})`;
+    ctx.strokeStyle = `rgba(${26 + Math.random() * 22}, ${g}, ${20 + Math.random() * 22}, ${a})`;
     ctx.lineWidth = 1 + Math.random() * 2;
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -54,7 +55,7 @@ function createGrassTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-// 白花花瓣（5 瓣）几何
+// 白花花瓣（5 瓣）
 function createFlowerPetalGeometry(): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   for (let i = 0; i < 5; i++) {
@@ -69,54 +70,57 @@ function createFlowerPetalGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-// 花心几何
 function createFlowerCenterGeometry(): THREE.BufferGeometry {
   const g = new THREE.CircleGeometry(0.015, 12);
   g.rotateX(-Math.PI / 2);
   return g;
 }
 
-// 柔和绒毛层（Shell Texturing）
+// 柔和绒毛层（Shell Texturing，随地形起伏）
 function FurShell() {
   const texture = useMemo(() => createGrassTexture(), []);
-  const w = GRASS_REGION.x1 - GRASS_REGION.x0;
-  const d = GRASS_REGION.z1 - GRASS_REGION.z0;
-  const cx = (GRASS_REGION.x0 + GRASS_REGION.x1) / 2;
-  const cz = (GRASS_REGION.z0 + GRASS_REGION.z1) / 2;
+  const geoms = useMemo(
+    () =>
+      Array.from({ length: SHELL_LAYERS }, (_, i) =>
+        createTerrainGeometry(0.006 + (i / (SHELL_LAYERS - 1)) * 0.22, 40, 28),
+      ),
+    [],
+  );
   return (
     <group>
-      {Array.from({ length: SHELL_LAYERS }).map((_, i) => {
-        const y = 0.012 + (i / (SHELL_LAYERS - 1)) * 0.24;
-        return (
-          <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[cx, y, cz]}>
-            <planeGeometry args={[w, d]} />
-            <meshStandardMaterial
-              map={texture}
-              transparent
-              alphaTest={0.08}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-              roughness={0.9}
-            />
-          </mesh>
-        );
-      })}
+      {geoms.map((g, i) => (
+        <mesh key={i} geometry={g}>
+          <meshStandardMaterial
+            map={texture}
+            transparent
+            alphaTest={0.08}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+            roughness={0.9}
+          />
+        </mesh>
+      ))}
     </group>
   );
 }
 
-// 33 万根草（InstancedMesh）
+// 33 万根草（铺满空地，随地形起伏，跳过水池）
 function GrassBlades() {
   const ref = useRef<THREE.InstancedMesh>(null);
   const geom = useMemo(() => createGrassGeometry(), []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  const { x0, x1, z0, z1 } = GRASS_REGION;
 
   useLayoutEffect(() => {
     const m = ref.current;
     if (!m) return;
     for (let i = 0; i < GRASS_COUNT; i++) {
-      dummy.position.set(x0 + Math.random() * (x1 - x0), 0, z0 + Math.random() * (z1 - z0));
+      let x = 0;
+      let z = 0;
+      do {
+        x = -2.5 + Math.random() * GROUND_W;
+        z = -1.7 + Math.random() * GROUND_D;
+      } while (inPond(x, z));
+      dummy.position.set(x, terrainHeight(x, z), z);
       dummy.rotation.y = Math.random() * Math.PI;
       const s = 0.55 + Math.random() * 0.95;
       dummy.scale.set(s, s * (0.75 + Math.random() * 0.5), s);
@@ -124,16 +128,16 @@ function GrassBlades() {
       m.setMatrixAt(i, dummy.matrix);
     }
     m.instanceMatrix.needsUpdate = true;
-  }, [dummy, x0, x1, z0, z1]);
+  }, [dummy]);
 
   return (
     <instancedMesh ref={ref} args={[geom, undefined, GRASS_COUNT]} frustumCulled={false}>
-      <meshStandardMaterial color="#4E8A3C" side={THREE.DoubleSide} roughness={0.9} />
+      <meshStandardMaterial color="#3E7A2F" side={THREE.DoubleSide} roughness={0.9} />
     </instancedMesh>
   );
 }
 
-// 白花（由二维码矩阵决定位置，俯视拼二维码）
+// 白花（二维码矩阵决定位置，随地形）
 function Flowers({ grid }: { grid: QrGrid | null }) {
   const petalRef = useRef<THREE.InstancedMesh>(null);
   const centerRef = useRef<THREE.InstancedMesh>(null);
@@ -164,7 +168,7 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     const c = centerRef.current;
     if (!p || !c) return;
     positions.forEach(([x, z], i) => {
-      dummy.position.set(x, 0.02, z);
+      dummy.position.set(x, terrainHeight(x, z) + 0.02, z);
       dummy.rotation.y = Math.random() * Math.PI * 2;
       dummy.scale.setScalar(0.7 + Math.random() * 0.5);
       dummy.updateMatrix();
@@ -189,27 +193,30 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
   );
 }
 
-// 灌木树丛
+// 灌木树丛（随地形）
 function Bushes() {
   const spots: [number, number, number][] = [
-    [0.75, 0, 0.35],
-    [2.1, 0, 0.55],
-    [1.6, 0, 1.5],
+    [0.75, 0.35, 0.35],
+    [2.1, 0.55, 0.55],
+    [1.6, 1.5, 1.5],
   ];
   return (
     <group>
-      {spots.map((p, i) => (
-        <group key={i} position={p}>
-          <mesh position={[0, 0.14, 0]} scale={[1, 0.75, 1]}>
-            <icosahedronGeometry args={[0.2, 0]} />
-            <meshStandardMaterial color="#3E7D44" flatShading roughness={0.9} />
-          </mesh>
-          <mesh position={[0.09, 0.11, 0.04]} scale={[0.8, 0.7, 0.8]}>
-            <icosahedronGeometry args={[0.14, 0]} />
-            <meshStandardMaterial color="#4E8A3C" flatShading roughness={0.9} />
-          </mesh>
-        </group>
-      ))}
+      {spots.map(([sx, sz, scale], i) => {
+        const y = terrainHeight(sx, sz);
+        return (
+          <group key={i} position={[sx, y, sz]} scale={scale}>
+            <mesh position={[0, 0.14, 0]} scale={[1, 0.75, 1]}>
+              <icosahedronGeometry args={[0.2, 0]} />
+              <meshStandardMaterial color="#3E6B3A" flatShading roughness={0.9} />
+            </mesh>
+            <mesh position={[0.09, 0.11, 0.04]} scale={[0.8, 0.7, 0.8]}>
+              <icosahedronGeometry args={[0.14, 0]} />
+              <meshStandardMaterial color="#4E8A3C" flatShading roughness={0.9} />
+            </mesh>
+          </group>
+        );
+      })}
     </group>
   );
 }

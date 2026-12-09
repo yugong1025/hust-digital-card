@@ -11,6 +11,7 @@ import { Museum } from "./Museum";
 import { Pavilion } from "./Pavilion";
 import { Pond } from "./Pond";
 import { Vegetation, type QrGrid } from "./Vegetation";
+import { createTerrainGeometry } from "./terrain";
 
 const config = SEASONS[DEFAULT_SEASON];
 
@@ -122,6 +123,7 @@ function GroundLeaves({
 
 export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
   const leafTexture = useMemo(() => createGinkgoLeafTexture(config.ginkgoLeafColors[0]), []);
+  const terrainGeom = useMemo(() => createTerrainGeometry(0), []);
 
   return (
     <group>
@@ -145,18 +147,9 @@ export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
       />
       <fog attach="fog" args={[config.fogColor, config.fogNear, config.fogFar]} />
 
-      {/* 草坪底座（水平，y=0） */}
-      <mesh receiveShadow position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[5, 3.4]} />
+      {/* 草坪底座（地势起伏） */}
+      <mesh geometry={terrainGeom} receiveShadow>
         <meshStandardMaterial color={config.groundColor} roughness={0.95} />
-      </mesh>
-      <mesh receiveShadow position={[-0.6, 0.005, 0.5]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.9, 20]} />
-        <meshStandardMaterial color={config.groundColor2} roughness={0.95} transparent opacity={0.5} />
-      </mesh>
-      <mesh receiveShadow position={[1.4, 0.005, -0.6]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[1.1, 20]} />
-        <meshStandardMaterial color={config.groundColor2} roughness={0.95} transparent opacity={0.4} />
       </mesh>
 
       {/* 喻家山（背景） */}
