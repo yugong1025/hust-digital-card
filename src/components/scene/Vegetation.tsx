@@ -82,7 +82,7 @@ function FurShell() {
   const geoms = useMemo(
     () =>
       Array.from({ length: SHELL_LAYERS }, (_, i) =>
-        createTerrainGeometry(0.006 + (i / (SHELL_LAYERS - 1)) * 0.22, 40, 28),
+        createTerrainGeometry(0.006 + (i / (SHELL_LAYERS - 1)) * 0.22, 40, 28, true),
       ),
     [],
   );

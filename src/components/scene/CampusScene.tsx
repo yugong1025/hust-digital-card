@@ -11,7 +11,7 @@ import { Museum } from "./Museum";
 import { Pavilion } from "./Pavilion";
 import { Pond } from "./Pond";
 import { Vegetation, type QrGrid } from "./Vegetation";
-import { createTerrainGeometry } from "./terrain";
+import { createTerrainGeometry, terrainHeight } from "./terrain";
 
 const config = SEASONS[DEFAULT_SEASON];
 
@@ -152,36 +152,36 @@ export function CampusScene({ flowerGrid }: { flowerGrid?: QrGrid | null }) {
         <meshStandardMaterial color={config.groundColor} roughness={0.95} />
       </mesh>
 
-      {/* 喻家山（背景） */}
-      <mesh position={[-0.9, 0.16, -1.75]} scale={[1.6, 0.4, 0.5]}>
+      {/* 喻家山（背景，随地形） */}
+      <mesh position={[-0.9, terrainHeight(-0.9, -1.75) + 0.15, -1.75]} scale={[1.6, 0.4, 0.5]}>
         <icosahedronGeometry args={[0.5, 0]} />
         <meshStandardMaterial color="#4E8A57" flatShading roughness={0.9} />
       </mesh>
-      <mesh position={[0.1, 0.14, -1.85]} scale={[1.8, 0.42, 0.55]}>
+      <mesh position={[0.1, terrainHeight(0.1, -1.85) + 0.15, -1.85]} scale={[1.8, 0.42, 0.55]}>
         <icosahedronGeometry args={[0.5, 0]} />
         <meshStandardMaterial color="#4E8A57" flatShading roughness={0.9} />
       </mesh>
-      <mesh position={[1.1, 0.15, -1.75]} scale={[1.3, 0.38, 0.45]}>
+      <mesh position={[1.1, terrainHeight(1.1, -1.75) + 0.15, -1.75]} scale={[1.3, 0.38, 0.45]}>
         <icosahedronGeometry args={[0.5, 0]} />
         <meshStandardMaterial color="#5B9A63" flatShading roughness={0.9} />
       </mesh>
 
-      {/* 池塘（左前方，独立自然池塘） */}
-      <Pond position={[-1.2, 0, 0.4]} rx={0.85} ry={0.52} leafTexture={leafTexture} />
+      {/* 池塘（左前方，独立自然池塘，随地形下沉） */}
+      <Pond position={[-1.2, terrainHeight(-1.2, 0.4), 0.4]} rx={0.85} ry={0.52} leafTexture={leafTexture} />
 
-      {/* 亭子（左后方，独立陆地，与池塘分离） */}
-      <Pavilion position={[-1.9, 0, -1.15]} />
+      {/* 亭子（左后方，独立陆地，随地形抬升） */}
+      <Pavilion position={[-1.9, terrainHeight(-1.9, -1.15), -1.15]} />
 
-      {/* 校史馆（最后方、最高） */}
-      <Museum position={[0.5, 0, -1.25]} />
+      {/* 校史馆（最后方、最高，随地形） */}
+      <Museum position={[0.5, terrainHeight(0.5, -1.25), -1.25]} />
 
-      {/* 银杏树：疏植、不遮挡建筑 */}
-      <GinkgoTree position={[-2.35, 0, 0.2]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[-2.2, 0, -0.5]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[-1.3, 0, -1.75]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[2.0, 0, 0.45]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[1.9, 0, -0.25]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[2.15, 0, -1.6]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      {/* 银杏树：疏植、不遮挡建筑，随地形 */}
+      <GinkgoTree position={[-2.35, terrainHeight(-2.35, 0.2), 0.2]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-2.2, terrainHeight(-2.2, -0.5), -0.5]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[-1.3, terrainHeight(-1.3, -1.75), -1.75]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[2.0, terrainHeight(2.0, 0.45), 0.45]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[1.9, terrainHeight(1.9, -0.25), -0.25]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[2.15, terrainHeight(2.15, -1.6), -1.6]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
 
       {/* 右下角空地：草地 + 绒毛 + 灌木 + 二维码白花 */}
       <Vegetation flowerGrid={flowerGrid ?? null} />

@@ -23,19 +23,28 @@ export function terrainHeight(x: number, z: number): number {
   return h;
 }
 
-// 是否在水池内（不种草）
+// 是否在水池内（不种草/绒毛，椭圆匹配池塘轮廓 rx0.85/ry0.52 + 岸线余量）
 export function inPond(x: number, z: number): boolean {
-  return Math.hypot(x + 1.2, z - 0.4) < 0.62;
+  const dx = (x + 1.2) / 0.98;
+  const dz = (z - 0.4) / 0.62;
+  return dx * dx + dz * dz < 1;
 }
 
 // 生成带地势起伏的地面网格（5×3.4，y-up），yOffset 用于绒毛层逐层抬高
-export function createTerrainGeometry(yOffset = 0, segW = 80, segD = 56): THREE.PlaneGeometry {
+export function createTerrainGeometry(
+  yOffset = 0,
+  segW = 80,
+  segD = 56,
+  skipPond = false,
+): THREE.PlaneGeometry {
   const g = new THREE.PlaneGeometry(5, 3.4, segW, segD);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const worldX = pos.getX(i);
     const worldZ = -pos.getY(i); // rotateX(-π/2) 后 z = -y
-    pos.setZ(i, terrainHeight(worldX, worldZ) + yOffset);
+    let h = terrainHeight(worldX, worldZ) + yOffset;
+    if (skipPond && inPond(worldX, worldZ)) h = -0.6; // 水池处下沉，隐藏绒毛避免湖水变绿
+    pos.setZ(i, h);
   }
   g.rotateX(-Math.PI / 2);
   g.computeVertexNormals();
