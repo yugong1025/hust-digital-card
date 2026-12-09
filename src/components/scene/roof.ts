@@ -39,7 +39,7 @@ export function buildRoofTileMatrices(
 
     const edgeLen = b0.distanceTo(b1);
     const tileW = (edgeLen / cols) * 0.92; // 统一瓦宽
-    const tileRise = tileW * 0.32; // 弧高（浅弧）
+    const tileRiseScale = tileW * 0.7; // scale.x，半圆筒半径0.5 → 实际弧高 = 0.5*scale.x ≈ 0.35*瓦宽
     const tileD = ((slopeLen * vRange) / rows) * 1.18; // 统一坡长，叠瓦搭接
 
     for (let row = 0; row < rows; row++) {
@@ -55,7 +55,7 @@ export function buildRoofTileMatrices(
 
         dummy.position.copy(pos);
         dummy.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(normal, vAxis, negU));
-        dummy.scale.set(tileRise, tileD, tileW);
+        dummy.scale.set(tileRiseScale, tileD, tileW);
         dummy.updateMatrix();
         matrices.push(dummy.matrix.clone());
       }
