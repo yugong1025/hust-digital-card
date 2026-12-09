@@ -56,6 +56,14 @@ export function terrainHeight(x: number, z: number): number {
   const hill = Math.hypot((x - 1.75) / 1.15, (z - 0.1) / 0.9);
   h += 0.15 * Math.max(0, 1 - hill);
 
+  // 中央草坪缓丘（+0.09，缓慢起伏，避开池塘与二维码花区）
+  const midHill = Math.hypot((x - 0.1) / 0.95, (z - 0.9) / 0.75);
+  h += 0.09 * Math.max(0, 1 - smoothstep(0.5, 1.0, midHill));
+
+  // 左前草坪缓丘（+0.1，前景层次）
+  const leftHill = Math.hypot((x + 1.75) / 0.85, (z - 1.05) / 0.7);
+  h += 0.1 * Math.max(0, 1 - smoothstep(0.5, 1.0, leftHill));
+
   // 树根隆起 + 极轻自然起伏
   h += treeMound(x, z);
   h += 0.006 * Math.sin(x * 1.7 + 1.3) * Math.cos(z * 1.9 + 0.7);
