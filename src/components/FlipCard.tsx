@@ -219,8 +219,9 @@ type Status = "idle" | "scanning" | "loading" | "done" | "error";
 type Mode = "orbit" | "walk";
 type TransformMode = "translate" | "rotate" | "scale";
 
-// 离屏 canvas + jsQR 定位二维码 → 只裁二维码区域再采样 N×N（深色格=1）
-function extractQrGrid(img: HTMLImageElement, n: number): QrGrid {
+// jsQR 精确采样：用 code.version 算真实模块数 + finder 中心几何，逐模块采样（深色格=1）
+// 识别失败返回 null（不整图回退，避免码错位）
+function extractQrGrid(img: HTMLImageElement): QrGrid | null {
   const iw = img.naturalWidth || img.width || 1;
   const ih = img.naturalHeight || img.height || 1;
   const scale = Math.min(1, 640 / Math.max(iw, ih));
@@ -232,33 +233,36 @@ function extractQrGrid(img: HTMLImageElement, n: number): QrGrid {
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
   ctx.drawImage(img, 0, 0, w, h);
   const imageData = ctx.getImageData(0, 0, w, h);
+  const data = imageData.data;
 
-  const code = jsQR(imageData.data, w, h);
-  if (!code || !code.location) {
-    // 解码失败 → 回退：整图缩放采样
-    return sampleGrid(imageData, 0, 0, w, h, n);
-  }
+  const code = jsQR(data, w, h);
+  if (!code || !code.location) return null;
 
-  const loc = code.location;
-  const xs = [loc.topLeftCorner.x, loc.topRightCorner.x, loc.bottomRightCorner.x, loc.bottomLeftCorner.x];
-  const ys = [loc.topLeftCorner.y, loc.topRightCorner.y, loc.bottomRightCorner.y, loc.bottomLeftCorner.y];
-  const minX = Math.max(0, Math.floor(Math.min(...xs)));
-  const minY = Math.max(0, Math.floor(Math.min(...ys)));
-  const maxX = Math.min(w, Math.ceil(Math.max(...xs)));
-  const maxY = Math.min(h, Math.ceil(Math.max(...ys)));
-  return sampleGrid(imageData, minX, minY, maxX - minX, maxY - minY, n);
-}
+  const N = 4 * code.version + 17; // 真实模块数（版本→模块：21/25/29/...）
+  const tl = code.location.topLeftFinderPattern;
+  const tr = code.location.topRightFinderPattern;
+  const bl = code.location.bottomLeftFinderPattern;
 
-// 从 (x,y,w,h) 区域采样 N×N（中心点亮度 < 128 = 深色格 = 1）
-function sampleGrid(imageData: ImageData, x: number, y: number, w: number, h: number, n: number): QrGrid {
+  // 每模块基向量（finder 中心间距 / (N-7)，finder 中心间隔 N-7 模块）
+  const ux = (tr.x - tl.x) / (N - 7);
+  const uy = (tr.y - tl.y) / (N - 7);
+  const vx = (bl.x - tl.x) / (N - 7);
+  const vy = (bl.y - tl.y) / (N - 7);
+
+  // 外沿角 (0,0) = finder 中心 - 3.5 模块
+  const ox = tl.x - 3.5 * ux - 3.5 * vx;
+  const oy = tl.y - 3.5 * uy - 3.5 * vy;
+
   const grid: QrGrid = [];
-  for (let r = 0; r < n; r++) {
+  for (let r = 0; r < N; r++) {
     const row: (0 | 1)[] = [];
-    for (let col = 0; col < n; col++) {
-      const px = Math.floor(x + ((col + 0.5) / n) * w);
-      const py = Math.floor(y + ((r + 0.5) / n) * h);
-      const idx = (py * imageData.width + px) * 4;
-      const lum = (imageData.data[idx] + imageData.data[idx + 1] + imageData.data[idx + 2]) / 3;
+    for (let col = 0; col < N; col++) {
+      const x = ox + (col + 0.5) * ux + (r + 0.5) * vx;
+      const y = oy + (col + 0.5) * uy + (r + 0.5) * vy;
+      const px = Math.max(0, Math.min(w - 1, Math.floor(x)));
+      const py = Math.max(0, Math.min(h - 1, Math.floor(y)));
+      const idx = (py * w + px) * 4;
+      const lum = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
       row.push(lum < 128 ? 1 : 0);
     }
     grid.push(row);
@@ -346,13 +350,25 @@ export default function FlipCard() {
   const dragStart = useRef<TransformState>(DEFAULT_TRANSFORM);
   const [walkLeafTexture, setWalkLeafTexture] = useState<THREE.Texture | null>(null);
   const [flowerGrid, setFlowerGrid] = useState<QrGrid | null>(null);
+  const [qrError, setQrError] = useState("");
   const qrFileRef = useRef<HTMLInputElement>(null);
 
   function handleQrFile(file: File) {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      setFlowerGrid(extractQrGrid(img, 33));
+      const grid = extractQrGrid(img);
+      if (grid) {
+        setFlowerGrid(grid);
+        setQrError("");
+      } else {
+        setFlowerGrid(null);
+        setQrError("二维码识别失败，请用清晰的正方形二维码图");
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      setQrError("图片加载失败，请重试");
       URL.revokeObjectURL(url);
     };
     img.src = url;
@@ -595,11 +611,19 @@ export default function FlipCard() {
             </button>
             {flowerGrid && (
               <button
-                onClick={() => setFlowerGrid(null)}
+                onClick={() => {
+                  setFlowerGrid(null);
+                  setQrError("");
+                }}
                 className="rounded-full bg-white/70 px-4 py-2 text-xs text-gray-500 transition hover:bg-white"
               >
                 清除白花
               </button>
+            )}
+            {qrError && (
+              <p className="max-w-[180px] rounded bg-red-500/80 px-2 py-1 text-right text-[11px] leading-tight text-white">
+                {qrError}
+              </p>
             )}
             <p className="hidden max-w-[160px] rounded bg-black/40 px-2 py-1 text-right text-[11px] leading-tight text-white/80 sm:block">
               俯视视角下，白花拼成你的微信二维码
