@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { SEASONS, DEFAULT_SEASON } from "./seasons";
 import { createGinkgoLeafTexture } from "./leafTexture";
 import { GinkgoTree } from "./GinkgoTree";
+import { GreenTree } from "./GreenTree";
 import { Museum } from "./Museum";
 import { Pavilion } from "./Pavilion";
 import { Pond } from "./Pond";
@@ -189,6 +190,12 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
       <GinkgoTree position={[2.05, terrainHeight(2.05, 0.3), 0.3]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[1.98, terrainHeight(1.98, -0.35), -0.35]} scale={0.74} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[2.2, terrainHeight(2.2, -1.5), -1.5]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+
+      {/* 绿叶树：点缀在角落/边缘，不挡亭子、校史馆正脸 */}
+      <GreenTree position={[-2.42, terrainHeight(-2.42, -1.5), -1.5]} scale={0.72} />
+      <GreenTree position={[2.42, terrainHeight(2.42, -1.58), -1.58]} scale={0.78} />
+      <GreenTree position={[-2.4, terrainHeight(-2.4, 1.3), 1.3]} scale={0.68} />
+      <GreenTree position={[2.42, terrainHeight(2.42, 1.3), 1.3]} scale={0.68} />
 
       {/* 右下角空地：草地 + 绒毛 + 灌木 + 二维码白花 */}
       <Vegetation flowerGrid={flowerGrid ?? null} />
