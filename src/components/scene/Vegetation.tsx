@@ -47,9 +47,9 @@ function avoid(x: number, z: number): boolean {
   return false;
 }
 
-// 统一短草坪（所有草同高 0.04-0.05，去掉中/高层）
+// 统一草坪（加高到 0.10-0.14，与二维码平台白花视觉高度接近，不分档）
 function tierHeight(_tier: number, rng: () => number): number {
-  return 0.04 + rng() * 0.01;
+  return 0.10 + rng() * 0.04;
 }
 
 const BLADE_GREENS = ["#5A8A3C", "#6B9A4A", "#4E7A34", "#7FA04F", "#8A9A3C", "#A8983A"];
@@ -89,7 +89,7 @@ function generateBlades(
       const dz = (rng() - 0.5) * spread * 2;
       const dist = Math.hypot(dx, dz) || 0.001;
       const h = tierHeight(0, rng);
-      const lean = 0.22 + rng() * 0.2;
+      const lean = 0.32 + rng() * 0.2; // 更柔和弯曲（0.32-0.52）
       blades.push({
         x: cx + dx,
         z: cz + dz,
