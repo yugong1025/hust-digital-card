@@ -18,6 +18,7 @@ import {
 import * as THREE from "three";
 import type { Group } from "three";
 import { useRouter } from "next/navigation";
+import jsQR from "jsqr";
 import { CampusScene } from "./scene/CampusScene";
 import type { QrGrid } from "./scene/Vegetation";
 import { createGinkgoLeafTexture } from "./scene/leafTexture";
@@ -33,7 +34,7 @@ const VIEWS: Record<ViewName, { pos: [number, number, number]; target: [number, 
   leftFront: { pos: [-4.6, 2.4, 3.1], target: [0, 0.4, 0] },
   rightFront: { pos: [4.6, 2.4, 3.1], target: [0, 0.4, 0] },
   side: { pos: [6, 1.4, 0.4], target: [0, 0.2, 0] },
-  top: { pos: [0.4, 7, 0.6], target: [0, 0, 0] },
+  top: { pos: [1.0, 5.2, 1.15], target: [1.0, 0, 0.6] },
 };
 
 type TransformState = {
@@ -218,23 +219,46 @@ type Status = "idle" | "scanning" | "loading" | "done" | "error";
 type Mode = "orbit" | "walk";
 type TransformMode = "translate" | "rotate" | "scale";
 
-// 离屏 canvas 提取二维码灰度 mask（深色格=1）
+// 离屏 canvas + jsQR 定位二维码 → 只裁二维码区域再采样 N×N（深色格=1）
 function extractQrGrid(img: HTMLImageElement, n: number): QrGrid {
-  const size = 264;
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const scale = Math.min(1, 640 / Math.max(iw, ih));
+  const w = Math.max(1, Math.round(iw * scale));
+  const h = Math.max(1, Math.round(ih * scale));
   const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const ctx = c.getContext("2d")!;
-  ctx.drawImage(img, 0, 0, size, size);
-  const data = ctx.getImageData(0, 0, size, size).data;
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, w, h);
+  const imageData = ctx.getImageData(0, 0, w, h);
+
+  const code = jsQR(imageData.data, w, h);
+  if (!code || !code.location) {
+    // 解码失败 → 回退：整图缩放采样
+    return sampleGrid(imageData, 0, 0, w, h, n);
+  }
+
+  const loc = code.location;
+  const xs = [loc.topLeftCorner.x, loc.topRightCorner.x, loc.bottomRightCorner.x, loc.bottomLeftCorner.x];
+  const ys = [loc.topLeftCorner.y, loc.topRightCorner.y, loc.bottomRightCorner.y, loc.bottomLeftCorner.y];
+  const minX = Math.max(0, Math.floor(Math.min(...xs)));
+  const minY = Math.max(0, Math.floor(Math.min(...ys)));
+  const maxX = Math.min(w, Math.ceil(Math.max(...xs)));
+  const maxY = Math.min(h, Math.ceil(Math.max(...ys)));
+  return sampleGrid(imageData, minX, minY, maxX - minX, maxY - minY, n);
+}
+
+// 从 (x,y,w,h) 区域采样 N×N（中心点亮度 < 128 = 深色格 = 1）
+function sampleGrid(imageData: ImageData, x: number, y: number, w: number, h: number, n: number): QrGrid {
   const grid: QrGrid = [];
-  const cell = size / n;
   for (let r = 0; r < n; r++) {
     const row: (0 | 1)[] = [];
     for (let col = 0; col < n; col++) {
-      const x = Math.floor(col * cell + cell / 2);
-      const y = Math.floor(r * cell + cell / 2);
-      const idx = (y * size + x) * 4;
-      const lum = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
+      const px = Math.floor(x + ((col + 0.5) / n) * w);
+      const py = Math.floor(y + ((r + 0.5) / n) * h);
+      const idx = (py * imageData.width + px) * 4;
+      const lum = (imageData.data[idx] + imageData.data[idx + 1] + imageData.data[idx + 2]) / 3;
       row.push(lum < 128 ? 1 : 0);
     }
     grid.push(row);

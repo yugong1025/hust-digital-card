@@ -7,7 +7,7 @@ import { terrainHeight, inPond } from "./terrain";
 export type QrGrid = (0 | 1)[][];
 
 // 二维码花田（右下角）
-const QR_REGION = { cx: 1.3, cz: 0.85, size: 1.1 };
+const QR_REGION = { cx: 1.0, cz: 0.6, size: 2.0 };
 
 // 全场景草地区（整个底板）
 const GROUND_REGION = { x0: -2.5, x1: 2.5, z0: -1.7, z1: 1.7 };
@@ -50,11 +50,13 @@ function createThinBladeGeometry(): THREE.BufferGeometry {
   return new THREE.ShapeGeometry(s, 6);
 }
 
-// 避让区（池塘、校史馆、亭子）
+// 避让区（池塘、校史馆、亭子、二维码花田）
 function avoid(x: number, z: number): boolean {
   if (inPond(x, z)) return true;
   if (x > -0.7 && x < 1.7 && z > -1.6 && z < -0.95) return true;
   if (Math.hypot(x + 1.9, z + 1.15) < 1.05) return true;
+  // 二维码花田（右下角方形平台，无草，白花在深色底板上清晰）
+  if (x > 0 && x < 2.0 && z > -0.4 && z < 1.6) return true;
   return false;
 }
 
@@ -300,7 +302,7 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     positions.forEach(([x, z], i) => {
       dummy.position.set(x, terrainHeight(x, z) + 0.02, z);
       dummy.rotation.y = Math.random() * Math.PI * 2;
-      dummy.scale.setScalar(0.7 + Math.random() * 0.5);
+      dummy.scale.setScalar(0.38 + Math.random() * 0.2);
       dummy.updateMatrix();
       p.setMatrixAt(i, dummy.matrix);
       c.setMatrixAt(i, dummy.matrix);
@@ -313,6 +315,13 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
 
   return (
     <group>
+      {/* 深色对比底板（白花在其上清晰） */}
+      {grid && grid.length > 0 && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[QR_REGION.cx, 0.045, QR_REGION.cz]} receiveShadow>
+          <planeGeometry args={[QR_REGION.size, QR_REGION.size]} />
+          <meshStandardMaterial color="#2E3440" roughness={0.85} />
+        </mesh>
+      )}
       <instancedMesh ref={petalRef} args={[petalGeom, undefined, MAX]} frustumCulled={false}>
         <meshStandardMaterial color="#FFFFFF" roughness={0.6} side={THREE.DoubleSide} />
       </instancedMesh>
