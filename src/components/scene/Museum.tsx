@@ -90,10 +90,10 @@ export function Museum({ position }: { position: [number, number, number] }) {
         <Beam2D from={[-0.17, 0.4]} to={[0.17, 0.4]} thickness={0.022} />
         <Beam2D from={[-0.17, 0.7]} to={[0.17, 0.7]} thickness={0.022} />
 
-        {/* 校徽（真实校徽纹理，保持原比例 330:250，替换原蓝色圈圈） */}
+        {/* 校徽（真实校徽纹理，保持原比例 330:250，珐琅/金属质感） */}
         <mesh position={[0, 1.14, 0.025]}>
           <planeGeometry args={[0.26, 0.197]} />
-          <meshStandardMaterial map={emblem} transparent roughness={0.4} />
+          <meshStandardMaterial map={emblem} transparent roughness={0.25} metalness={0.2} />
         </mesh>
 
         {/* 竖排校名（贴于门柱内侧） */}

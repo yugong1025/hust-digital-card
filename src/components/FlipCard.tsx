@@ -485,7 +485,7 @@ export default function FlipCard() {
       <Canvas
         shadows={lowQuality ? false : "soft"}
         dpr={lowQuality ? 1 : [1, 2]}
-        camera={{ position: [3, 1.7, 5.5], fov: 40 }}
+        camera={{ position: [4.2, 2.5, 7.2], fov: 40 }}
         onCreated={() => setReady(true)}
       >
         <color attach="background" args={[config.skyColor]} />
@@ -508,7 +508,7 @@ export default function FlipCard() {
         )}
 
         {mode === "orbit" ? (
-          <OrbitControls ref={controlsRef} makeDefault enablePan={false} target={[0, 0.5, 0]} />
+          <OrbitControls ref={controlsRef} makeDefault enablePan={false} target={[0, 0.3, 0]} minDistance={3.5} maxDistance={15} />
         ) : (
           <PointerLockControls ref={plRef} />
         )}

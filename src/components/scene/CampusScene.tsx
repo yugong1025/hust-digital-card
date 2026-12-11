@@ -15,6 +15,7 @@ import { Vegetation, type QrGrid } from "./Vegetation";
 import { ForestLayer } from "./ForestLayer";
 import { Background } from "./Background";
 import { WetlandPlants } from "./WetlandPlants";
+import { MountainRange } from "./MountainRange";
 import { createTerrainGeometry, terrainHeight, createIslandBaseGeometry } from "./terrain";
 
 const config = SEASONS[DEFAULT_SEASON];
@@ -168,19 +169,8 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
         <meshStandardMaterial vertexColors roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* 喻家山（背景，随地形） */}
-      <mesh position={[-0.9, terrainHeight(-0.9, -1.75) + 0.15, -1.75]} scale={[1.6, 0.4, 0.5]}>
-        <icosahedronGeometry args={[0.5, 0]} />
-        <meshStandardMaterial color="#4E8A57" flatShading roughness={0.9} />
-      </mesh>
-      <mesh position={[0.1, terrainHeight(0.1, -1.85) + 0.15, -1.85]} scale={[1.8, 0.42, 0.55]}>
-        <icosahedronGeometry args={[0.5, 0]} />
-        <meshStandardMaterial color="#4E8A57" flatShading roughness={0.9} />
-      </mesh>
-      <mesh position={[1.1, terrainHeight(1.1, -1.75) + 0.15, -1.75]} scale={[1.3, 0.38, 0.45]}>
-        <icosahedronGeometry args={[0.5, 0]} />
-        <meshStandardMaterial color="#5B9A63" flatShading roughness={0.9} />
-      </mesh>
+      {/* 真实山脉（背景，连续地形 + 山坡森林，不遮挡建筑） */}
+      <MountainRange position={[0, 0, -2.1]} />
 
       {/* 池塘（左前方，独立自然池塘，随地形下沉） */}
       <Pond position={[-1.2, terrainHeight(-1.2, 0.4), 0.4]} rx={0.85} ry={0.52} leafTexture={leafTexture} lowQuality={lowQuality} />
