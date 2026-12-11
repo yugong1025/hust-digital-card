@@ -185,15 +185,15 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
       <GinkgoTree position={[-2.35, terrainHeight(-2.35, 0.2), 0.2]} scale={0.9} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[-2.2, terrainHeight(-2.2, -0.5), -0.5]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[-1.3, terrainHeight(-1.3, -1.75), -1.75]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[2.05, terrainHeight(2.05, 0.3), 0.3]} scale={0.8} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
-      <GinkgoTree position={[1.98, terrainHeight(1.98, -0.35), -0.35]} scale={0.74} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[2.45, terrainHeight(2.45, 0.5), 0.5]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
+      <GinkgoTree position={[2.4, terrainHeight(2.4, -0.8), -0.8]} scale={0.6} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
       <GinkgoTree position={[2.2, terrainHeight(2.2, -1.5), -1.5]} scale={0.7} leafTexture={leafTexture} leafColors={config.ginkgoLeafColors} />
 
       {/* 绿叶树：点缀在角落/边缘，不挡亭子、校史馆正脸 */}
       <GreenTree position={[-2.42, terrainHeight(-2.42, -1.5), -1.5]} scale={0.72} />
       <GreenTree position={[2.42, terrainHeight(2.42, -1.58), -1.58]} scale={0.78} />
       <GreenTree position={[-2.4, terrainHeight(-2.4, 1.3), 1.3]} scale={0.68} />
-      <GreenTree position={[2.42, terrainHeight(2.42, 1.3), 1.3]} scale={0.68} />
+      <GreenTree position={[2.48, terrainHeight(2.48, 1.6), 1.6]} scale={0.6} />
 
       {/* 右下角空地：草地 + 绒毛 + 灌木 + 二维码白花 */}
       <Vegetation flowerGrid={flowerGrid ?? null} />

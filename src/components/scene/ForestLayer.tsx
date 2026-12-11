@@ -60,8 +60,8 @@ function fernZone(x: number, z: number): boolean {
   const shore = Math.hypot((x + 1.2) / 1.6, (z - 0.4) / 1.05);
   if (shore > 0.9 && shore < 1.3) return true; // 池塘岸边
   const trees: [number, number][] = [
-    [-2.35, 0.2], [-2.2, -0.5], [-1.3, -1.75], [2.05, 0.3], [1.98, -0.35], [2.2, -1.5],
-    [-2.42, -1.5], [2.42, -1.58], [-2.4, 1.3], [2.42, 1.3],
+    [-2.35, 0.2], [-2.2, -0.5], [-1.3, -1.75], [2.45, 0.5], [2.4, -0.8], [2.2, -1.5],
+    [-2.42, -1.5], [2.42, -1.58], [-2.4, 1.3], [2.48, 1.6],
   ];
   for (const [tx, tz] of trees) {
     if (Math.hypot(x - tx, z - tz) < 0.7) return true;
