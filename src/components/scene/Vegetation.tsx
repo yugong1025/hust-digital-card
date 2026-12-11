@@ -279,7 +279,7 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
           const cx = QR_REGION.cx - QR_REGION.size / 2 + col * cell + cell / 2;
           const cz = QR_REGION.cz - QR_REGION.size / 2 + r * cell + cell / 2;
           const finder = isFinder(r, col);
-          const count = finder ? 5 : 3; // 定位角更密
+          const count = finder ? 8 : 6; // 花簇更密，填满格子成白色
           for (let k = 0; k < count; k++) {
             const jx = (rng() - 0.5) * cell * 0.75;
             const jz = (rng() - 0.5) * cell * 0.75;
@@ -301,7 +301,7 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
       const gy = terrainHeight(x, z);
       dummy.position.set(x, gy + 0.38, z); // 花冠高于草地最高点(0.30)
       dummy.rotation.y = rng() * Math.PI * 2;
-      const s = (finder ? 0.3 : 0.24) + rng() * 0.1; // 小花簇
+      const s = (finder ? 0.44 : 0.38) + rng() * 0.06; // 花更大，填满格子
       dummy.scale.setScalar(s);
       dummy.updateMatrix();
       p.setMatrixAt(i, dummy.matrix);
@@ -323,6 +323,13 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
 
   return (
     <group>
+      {/* 浅色底板（二维码静区 + 浅色模块背景，提高扫码对比） */}
+      {grid && grid.length > 0 && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[QR_REGION.cx, 0.01, QR_REGION.cz]} receiveShadow>
+          <planeGeometry args={[QR_REGION.size + 0.5, QR_REGION.size + 0.5]} />
+          <meshStandardMaterial color="#E8E4D8" roughness={0.9} />
+        </mesh>
+      )}
       <instancedMesh ref={stemRef} args={[stemGeom, undefined, MAX]} frustumCulled={false}>
         <meshStandardMaterial color="#5A7A34" roughness={0.85} />
       </instancedMesh>
@@ -426,7 +433,7 @@ function QrDarkGrass({ grid }: { grid: QrGrid | null }) {
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const color = useMemo(() => new THREE.Color(), []);
   const MAX = 8192;
-  const DARK_GREENS = ["#3E6B2E", "#457334", "#386028"]; // 中等深绿（非染黑）
+  const DARK_GREENS = ["#1A3015", "#20401A", "#14300E"]; // 深绿（提高对比，便于扫码）
 
   const positions = useMemo(() => {
     if (!grid || grid.length === 0) return [] as [number, number][];
@@ -439,7 +446,7 @@ function QrDarkGrass({ grid }: { grid: QrGrid | null }) {
         if (grid[r][col] === 1) {
           const cx = QR_REGION.cx - QR_REGION.size / 2 + col * cell + cell / 2;
           const cz = QR_REGION.cz - QR_REGION.size / 2 + r * cell + cell / 2;
-          for (let k = 0; k < 8; k++) { // 更高密度（密度对比，非颜色染深）
+          for (let k = 0; k < 10; k++) { // 更高密度
             const jx = (rng() - 0.5) * cell * 0.72;
             const jz = (rng() - 0.5) * cell * 0.72;
             pts.push([cx + jx, cz + jz]);
