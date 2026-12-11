@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -11,7 +10,6 @@ import {
 import { Canvas, useFrame } from "@react-three/fiber";
 import {
   OrbitControls,
-  useGLTF,
   TransformControls,
   PointerLockControls,
 } from "@react-three/drei";
@@ -26,6 +24,7 @@ import type { QrGrid } from "./scene/Vegetation";
 import { createGinkgoLeafTexture } from "./scene/leafTexture";
 import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
 import { useAuth } from "./AuthProvider";
+import type { ShowcaseItemView } from "./showcase/ShowcaseItems";
 import ShareButton from "./ShareButton";
 
 const config = SEASONS[DEFAULT_SEASON];
@@ -70,24 +69,6 @@ function Pedestal() {
       </mesh>
     </group>
   );
-}
-
-// 加载 GLB 并归一化（底部对齐原点、中心 x/z 归零、最大维度≈1.2）
-function Model({ url }: { url: string }) {
-  const { scene } = useGLTF(url);
-  const fit = useMemo(() => {
-    const box = new THREE.Box3().setFromObject(scene);
-    if (box.isEmpty()) return { pos: [0, 0, 0] as [number, number, number], scale: 1 };
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z) || 1;
-    const s = 1.2 / maxDim;
-    return {
-      pos: [-center.x * s, -box.min.y * s, -center.z * s] as [number, number, number],
-      scale: s,
-    };
-  }, [scene]);
-  return <primitive object={scene} position={fit.pos} scale={fit.scale} />;
 }
 
 // 第一人称漫游：WASD 行走 + PointerLock 视角
@@ -276,14 +257,14 @@ function extractQrGrid(img: HTMLImageElement): QrGrid | null {
 function Card({
   flipped,
   onFlip,
-  modelUrl,
+  items,
   placementRef,
   flowerGrid,
   lowQuality,
 }: {
   flipped: boolean;
   onFlip: () => void;
-  modelUrl: string | null;
+  items: ShowcaseItemView[];
   placementRef: React.RefObject<Group | null>;
   flowerGrid: QrGrid | null;
   lowQuality: boolean;
@@ -311,15 +292,8 @@ function Card({
     >
       <CampusScene flowerGrid={flowerGrid} lowQuality={lowQuality} />
       <group position={[0, -0.3, 0]} rotation={[Math.PI, 0, 0]}>
-        <BackGarden />
+        <BackGarden items={items} placementRef={placementRef} />
         <Pedestal />
-        <group ref={placementRef}>
-          {modelUrl && (
-            <Suspense fallback={null}>
-              <Model url={modelUrl} />
-            </Suspense>
-          )}
-        </group>
       </group>
     </group>
   );
@@ -360,7 +334,7 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
   }, [targetUserId]);
 
   const [imageUrl, setImageUrl] = useState("");
-  const [modelUrl, setModelUrl] = useState<string | null>(null);
+  const [showcaseItems, setShowcaseItems] = useState<ShowcaseItemView[]>([]);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
   const [lowQuality, setLowQuality] = useState(false);
@@ -458,9 +432,19 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
     setSaveError("");
     try {
       const token = localStorage.getItem("token") ?? "";
-      const items = modelUrl
-        ? [{ modelUrl, pos: transform.position, rot: transform.rotation, scale: transform.scale, isPublic: true }]
-        : [];
+      const items = showcaseItems.map((it, i) => ({
+        id: it.id.startsWith("local-") ? undefined : it.id,
+        title: it.title ?? null,
+        category: it.category ?? null,
+        description: it.description ?? null,
+        modelUrl: it.modelUrl,
+        pos: i === 0 ? transform.position : it.pos,
+        rot: i === 0 ? transform.rotation : it.rot,
+        scale: i === 0 ? transform.scale : it.scale,
+        sortOrder: i,
+        isPublic: it.isPublic === true,
+        projectId: it.projectId ?? null,
+      }));
       const r = await fetch("/api/showcase", {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -508,14 +492,22 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
         setQrVersion(d.card?.qrMatrixVersion ?? 0);
         if (d.showcase) {
           setShowcaseVersion(d.showcase.version ?? 0);
-          const it = d.showcase.items?.[0];
-          if (it?.modelUrl) {
-            setModelUrl(it.modelUrl);
-            setTransform({
-              position: [it.positionX, it.positionY, it.positionZ],
-              rotation: [it.rotationX, it.rotationY, it.rotationZ],
-              scale: it.scale,
-            });
+          const items: ShowcaseItemView[] = (d.showcase.items ?? []).map((it: Record<string, unknown>) => ({
+            id: String(it.id),
+            modelUrl: typeof it.modelUrl === "string" ? it.modelUrl : null,
+            pos: [Number(it.positionX ?? 0), Number(it.positionY ?? 0), Number(it.positionZ ?? 0)] as [number, number, number],
+            rot: [Number(it.rotationX ?? 0), Number(it.rotationY ?? 0), Number(it.rotationZ ?? 0)] as [number, number, number],
+            scale: Number(it.scale ?? 1),
+            title: typeof it.title === "string" ? it.title : null,
+            category: typeof it.category === "string" ? it.category : null,
+            description: typeof it.description === "string" ? it.description : null,
+            isPublic: it.isPublic === true,
+            projectId: typeof it.projectId === "string" ? it.projectId : null,
+          }));
+          setShowcaseItems(items);
+          const first = items[0];
+          if (first?.modelUrl) {
+            setTransform({ position: first.pos, rotation: first.rot, scale: first.scale });
             setStatus("done");
           }
         }
@@ -616,7 +608,23 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
       if (!res.ok || !modelUrl) {
         throw new Error(data?.error || `扫描失败（HTTP ${res.status}）`);
       }
-      setModelUrl(modelUrl);
+      setShowcaseItems((prev) => {
+        const base: ShowcaseItemView[] =
+          prev.length > 0
+            ? prev
+            : [
+                {
+                  id: `local-${Date.now()}`,
+                  modelUrl: null,
+                  pos: [0, 0, 0],
+                  rot: [0, 0, 0],
+                  scale: 1,
+                  isPublic: false,
+                  projectId: null,
+                },
+              ];
+        return base.map((it, i) => (i === 0 ? { ...it, modelUrl } : it));
+      });
       setStatus("loading");
     } catch (e) {
       setStatus("error");
@@ -636,7 +644,7 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
     commit(transform, next);
   };
 
-  const editing = editorMode && flipped && !!modelUrl && mode === "orbit";
+  const editing = editorMode && flipped && !!showcaseItems[0]?.modelUrl && mode === "orbit";
 
   const nickname = targetUserId
     ? targetProfile
@@ -659,7 +667,7 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
         onCreated={() => setReady(true)}
       >
         <color attach="background" args={[config.skyColor]} />
-        <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} modelUrl={modelUrl} placementRef={placementRef} flowerGrid={flowerGrid} lowQuality={lowQuality} />
+        <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} items={showcaseItems} placementRef={placementRef} flowerGrid={flowerGrid} lowQuality={lowQuality} />
 
         {editing && (
           <TransformControls

@@ -1,9 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import { GinkgoTree } from "./GinkgoTree";
 import { createGinkgoLeafTexture } from "./leafTexture";
+import { ShowcaseItems, type ShowcaseItemView } from "../showcase/ShowcaseItems";
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -128,7 +129,13 @@ function createPetalGeometry(): THREE.BufferGeometry {
 const GINKGO_COLORS = ["#E8B52A", "#D9A020", "#C98B1F", "#F2C84B"];
 const GREENS = ["#5A8A3C", "#6B9A4A", "#4E7A34", "#7FA04F"];
 
-export function BackGarden() {
+export function BackGarden({
+  items,
+  placementRef,
+}: {
+  items: ShowcaseItemView[];
+  placementRef?: RefObject<THREE.Group | null>;
+}) {
   const terrain = useMemo(() => createBackTerrain(), []);
   const soil = useMemo(() => createBackSoil(), []);
   const leafTexture = useMemo(() => createGinkgoLeafTexture("#E8B52A"), []);
@@ -351,6 +358,8 @@ export function BackGarden() {
         <dodecahedronGeometry args={[0.5, 0]} />
         <meshStandardMaterial color="#7A7D74" flatShading roughness={0.9} />
       </instancedMesh>
+      {/* 多展品（背面展馆） */}
+      <ShowcaseItems items={items} placementRef={placementRef} />
     </group>
   );
 }
