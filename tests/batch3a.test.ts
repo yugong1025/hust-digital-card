@@ -6,6 +6,8 @@ import { GET as visGET, PUT as visPUT } from "@/app/api/visibility/route";
 import { GET as profGET, PUT as profPUT } from "@/app/api/profile/route";
 import { GET as projGET, PUT as projPUT } from "@/app/api/projects/route";
 import { GET as siteGET } from "@/app/api/site/route";
+import { POST as uploadPOST } from "@/app/api/upload/route";
+import { GET as fileGET } from "@/app/api/files/[id]/route";
 
 function req(url: string, method: string, token: string | null, body?: unknown) {
   return new NextRequest(url, {
@@ -143,5 +145,49 @@ describe("第三批 A：档案 / 公开权限 / 项目", () => {
   it("不同用户项目隔离：B 看不到 A 的项目", async () => {
     const gb = await (await projGET(req("http://x/api/projects", "GET", tb))).json();
     expect(gb.items.length).toBe(0);
+  });
+
+  it("私密项目封面匿名不可读；公开项目封面匿名可读（可见性跟随项目）", async () => {
+    const fd = new FormData();
+    fd.append(
+      "file",
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "cover.png", {
+        type: "image/png",
+      }),
+    );
+    fd.append("purpose", "cover");
+    const up = await uploadPOST(
+      new NextRequest("http://x/api/upload", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${ta}` },
+        body: fd,
+      }),
+    );
+    expect(up.status).toBe(201);
+    const upD = await up.json();
+
+    // 私密项目 → 封面私有，匿名 401
+    await projPUT(
+      req("http://x/api/projects", "PUT", ta, {
+        items: [{ title: "私密项目", category: "个人创作", imageUrl: upD.url, isPublic: false }],
+      }),
+    );
+    const noAuth = await fileGET(
+      new NextRequest(`http://x/api/files/${upD.fileId}`),
+      { params: Promise.resolve({ id: upD.fileId }) },
+    );
+    expect(noAuth.status).toBe(401);
+
+    // 公开项目 → 封面公开（同步），匿名 200
+    await projPUT(
+      req("http://x/api/projects", "PUT", ta, {
+        items: [{ title: "公开项目", category: "个人创作", imageUrl: upD.url, isPublic: true }],
+      }),
+    );
+    const anon = await fileGET(
+      new NextRequest(`http://x/api/files/${upD.fileId}`),
+      { params: Promise.resolve({ id: upD.fileId }) },
+    );
+    expect(anon.status).toBe(200);
   });
 });

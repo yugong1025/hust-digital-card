@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
     }
 
     const rawPurpose = form.get("purpose");
-    const purpose = typeof rawPurpose === "string" && /^(qr|avatar|showcase|certificate)$/.test(rawPurpose) ? rawPurpose : "showcase";
+    const purpose = typeof rawPurpose === "string" && /^(qr|avatar|showcase|certificate|cover)$/.test(rawPurpose) ? rawPurpose : "showcase";
     const isPublic = PUBLIC_PURPOSES[purpose] === true;
 
     const id = randomUUID().replace(/-/g, "");

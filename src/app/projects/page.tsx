@@ -169,7 +169,7 @@ export default function ProjectsPage() {
       const token = localStorage.getItem("token") ?? "";
       const fd = new FormData();
       fd.append("file", file);
-      fd.append("purpose", "showcase");
+      fd.append("purpose", "cover");
       const r = await fetch("/api/upload", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },

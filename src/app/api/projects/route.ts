@@ -79,6 +79,15 @@ export async function PUT(req: NextRequest) {
     const keep = new Set<string>();
     await prisma.$transaction(async (tx) => {
       for (const p of validated) {
+        // 封面：/api/files/<id> 必须属于本人，且公开状态跟随项目（私密项目封面匿名不可读）
+        if (p.imageUrl?.startsWith("/api/files/")) {
+          const fid = p.imageUrl.split("/").pop() ?? "";
+          const synced = await tx.fileAsset.updateMany({
+            where: { id: fid, userId },
+            data: { isPublic: p.isPublic },
+          });
+          if (synced.count === 0) throw new Error("cover not owned");
+        }
         const data = {
           title: p.title,
           category: p.category,
