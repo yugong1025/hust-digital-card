@@ -79,6 +79,15 @@ export function ForestLayer() {
   // 散落石块
   const stoneRef = useRef<THREE.InstancedMesh>(null);
   const stoneColor = useMemo(() => new THREE.Color(), []);
+  const tmpColor2 = useMemo(() => new THREE.Color(), []);
+  // 蘑菇（菌盖 + 菌柄）
+  const mushCapRef = useRef<THREE.InstancedMesh>(null);
+  const mushStemRef = useRef<THREE.InstancedMesh>(null);
+  const mushCapGeom = useMemo(() => new THREE.SphereGeometry(0.5, 8, 6), []);
+  const mushStemGeom = useMemo(() => new THREE.CylinderGeometry(0.04, 0.06, 0.2, 6), []);
+  // 枯枝（细圆柱横卧）
+  const branchRef = useRef<THREE.InstancedMesh>(null);
+  const branchGeom = useMemo(() => new THREE.CylinderGeometry(0.02, 0.03, 1, 5), []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
   const FERN_GREENS = ["#3E7A3A", "#4E8A4A", "#356B34", "#5A9A50"];
@@ -126,6 +135,36 @@ export function ForestLayer() {
       const z = -1.6 + rng() * 3.2;
       if (forestAvoid(x, z)) continue;
       items.push({ x, z, yaw: rng() * Math.PI * 2, s: 0.06 + rng() * 0.12, ci: Math.floor(rng() * STONE_GREYS.length) });
+    }
+    return items;
+  }, []);
+
+  // 蘑菇（树根/潮湿处点缀）
+  const mushrooms = useMemo(() => {
+    const rng = mulberry32(202404);
+    const items: Item[] = [];
+    let guard = 0;
+    while (items.length < 14 && guard < 20000) {
+      guard++;
+      const x = -2.4 + rng() * 4.8;
+      const z = -1.55 + rng() * 3.1;
+      if (forestAvoid(x, z) || !fernZone(x, z)) continue;
+      items.push({ x, z, yaw: rng() * Math.PI * 2, s: 0.06 + rng() * 0.06, ci: Math.floor(rng() * 3) });
+    }
+    return items;
+  }, []);
+
+  // 枯枝（横卧草丛）
+  const branches = useMemo(() => {
+    const rng = mulberry32(202405);
+    const items: Item[] = [];
+    let guard = 0;
+    while (items.length < 12 && guard < 20000) {
+      guard++;
+      const x = -2.4 + rng() * 4.8;
+      const z = -1.55 + rng() * 3.1;
+      if (forestAvoid(x, z) || !fernZone(x, z)) continue;
+      items.push({ x, z, yaw: rng() * Math.PI * 2, s: 0.2 + rng() * 0.2, ci: 0 });
     }
     return items;
   }, []);
@@ -179,7 +218,47 @@ export function ForestLayer() {
       st.instanceMatrix.needsUpdate = true;
       if (st.instanceColor) st.instanceColor.needsUpdate = true;
     }
-  }, [ferns, shrubs, stones, dummy, shrubColor, stoneColor]);
+
+    const mc = mushCapRef.current;
+    const ms = mushStemRef.current;
+    if (mc && ms) {
+      const caps = ["#C0603C", "#B85030", "#D0804C"];
+      mushrooms.forEach((it, i) => {
+        const gy = terrainHeight(it.x, it.z);
+        // 菌柄
+        dummy.position.set(it.x, gy + it.s * 0.5, it.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, it.s, 1);
+        dummy.updateMatrix();
+        ms.setMatrixAt(i, dummy.matrix);
+        // 菌盖（半球）
+        dummy.position.set(it.x, gy + it.s, it.z);
+        dummy.scale.set(it.s * 1.4, it.s * 0.9, it.s * 1.4);
+        dummy.updateMatrix();
+        mc.setMatrixAt(i, dummy.matrix);
+        tmpColor2.set(caps[it.ci]);
+        mc.setColorAt(i, tmpColor2);
+      });
+      mc.count = mushrooms.length;
+      ms.count = mushrooms.length;
+      mc.instanceMatrix.needsUpdate = true;
+      ms.instanceMatrix.needsUpdate = true;
+      if (mc.instanceColor) mc.instanceColor.needsUpdate = true;
+    }
+
+    const br = branchRef.current;
+    if (br) {
+      branches.forEach((it, i) => {
+        dummy.position.set(it.x, terrainHeight(it.x, it.z) + 0.02, it.z);
+        dummy.rotation.set(0, it.yaw, Math.PI * 0.4 + rng01(i) * 0.2);
+        dummy.scale.set(1, it.s, 1);
+        dummy.updateMatrix();
+        br.setMatrixAt(i, dummy.matrix);
+      });
+      br.count = branches.length;
+      br.instanceMatrix.needsUpdate = true;
+    }
+  }, [ferns, shrubs, stones, mushrooms, branches, dummy, shrubColor, stoneColor]);
 
   return (
     <group>
@@ -193,6 +272,15 @@ export function ForestLayer() {
       <instancedMesh ref={stoneRef} args={[undefined, undefined, 30]} frustumCulled={false}>
         <dodecahedronGeometry args={[0.5, 0]} />
         <meshStandardMaterial color="#7A7D74" flatShading roughness={0.9} />
+      </instancedMesh>
+      <instancedMesh ref={mushStemRef} args={[mushStemGeom, undefined, 14]} frustumCulled={false}>
+        <meshStandardMaterial color="#E8DCC0" roughness={0.9} />
+      </instancedMesh>
+      <instancedMesh ref={mushCapRef} args={[mushCapGeom, undefined, 14]} frustumCulled={false}>
+        <meshStandardMaterial color="#C0603C" flatShading roughness={0.9} />
+      </instancedMesh>
+      <instancedMesh ref={branchRef} args={[branchGeom, undefined, 12]} frustumCulled={false}>
+        <meshStandardMaterial color="#6B4F35" roughness={0.9} />
       </instancedMesh>
     </group>
   );

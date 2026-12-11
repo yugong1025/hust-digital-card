@@ -13,6 +13,8 @@ import { Pavilion } from "./Pavilion";
 import { Pond } from "./Pond";
 import { Vegetation, type QrGrid } from "./Vegetation";
 import { ForestLayer } from "./ForestLayer";
+import { Background } from "./Background";
+import { WetlandPlants } from "./WetlandPlants";
 import { createTerrainGeometry, terrainHeight, createIslandBaseGeometry } from "./terrain";
 
 const config = SEASONS[DEFAULT_SEASON];
@@ -130,6 +132,9 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
 
   return (
     <group>
+      {/* 秋日森林背景：天空渐变 + 远景森林 + 山体 */}
+      <Background />
+
       {/* 光照：秋日方向光 + 天空/地面半球环境 + 低平光 */}
       <Environment files="/venice_sunset_1k.hdr" />
       <hemisphereLight args={["#BFD9EE", "#4A5A38", 0.5]} />
@@ -205,6 +210,9 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
 
       {/* 森林生态元素：蕨类 + 灌木 + 散落石块 */}
       <ForestLayer />
+
+      {/* 湖边湿地植物：芦苇 + 高茎野花 */}
+      <WetlandPlants />
 
       {/* 落叶系统（低画质下关闭） */}
       {!lowQuality && (
