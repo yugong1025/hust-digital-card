@@ -37,6 +37,19 @@ function createBladeGeometry(): THREE.BufferGeometry {
   return new THREE.ShapeGeometry(s, 6);
 }
 
+// 细针状野草叶片：极细、微弯、顶部收尖（第二层高草）
+function createThinBladeGeometry(): THREE.BufferGeometry {
+  const h = 1;
+  const w = 0.03;
+  const s = new THREE.Shape();
+  s.moveTo(0, 0);
+  s.quadraticCurveTo(-w * 0.3, 0.28 * h, -w * 0.75, 0.55 * h);
+  s.quadraticCurveTo(-w * 0.4, 0.85 * h, 0, h);
+  s.quadraticCurveTo(w * 0.4, 0.85 * h, w * 0.75, 0.55 * h);
+  s.quadraticCurveTo(w * 0.3, 0.28 * h, 0, 0);
+  return new THREE.ShapeGeometry(s, 6);
+}
+
 // 避让区（池塘、校史馆、亭子）
 function avoid(x: number, z: number): boolean {
   if (inPond(x, z)) return true;
@@ -45,12 +58,33 @@ function avoid(x: number, z: number): boolean {
   return false;
 }
 
-// 统一草坪（加高到 0.10-0.14，与二维码平台白花视觉高度接近，不分档）
+// 基础草坪（加高 20-30%，0.13-0.18）
 function tierHeight(_tier: number, rng: () => number): number {
-  return 0.10 + rng() * 0.04;
+  return 0.13 + rng() * 0.05;
 }
 
 const BLADE_GREENS = ["#5A8A3C", "#6B9A4A", "#4E7A34", "#7FA04F", "#8A9A3C", "#A8983A"];
+const THIN_GREENS = ["#5E7A34", "#6B8A3C", "#54682E", "#7A8A3A", "#8A9A3C"];
+
+// 细针草密度遮罩：局部高草区（池塘边、土坡、树根、亭子外围）
+function thinDensity(x: number, z: number): boolean {
+  // 池塘岸边（环形高草带）
+  const shore = Math.hypot((x + 1.2) / 1.5, (z - 0.4) / 1.0);
+  if (shore > 0.6 && shore < 1.25) return true;
+  // 亭子外围（不遮挡内部）
+  const pav = Math.hypot((x + 1.9) / 1.7, (z + 1.15) / 1.2);
+  if (pav > 0.55 && pav < 1.1) return true;
+  // 树根周边
+  const trees: [number, number][] = [
+    [-2.35, 0.2], [-2.2, -0.5], [-1.3, -1.75],
+    [2.05, 0.3], [1.98, -0.35], [2.2, -1.5],
+    [-2.42, -1.5], [2.42, -1.58], [-2.4, 1.3], [2.42, 1.3],
+  ];
+  for (const [tx, tz] of trees) {
+    if (Math.hypot(x - tx, z - tz) < 0.55) return true;
+  }
+  return false;
+}
 
 type Blade = {
   x: number;
@@ -128,6 +162,73 @@ function BladeLayer({ blades }: { blades: Blade[] }) {
   return (
     <instancedMesh ref={ref} args={[geom, undefined, blades.length]} frustumCulled={false}>
       <meshStandardMaterial color="#6B9A4A" side={THREE.DoubleSide} roughness={0.85} />
+    </instancedMesh>
+  );
+}
+
+// 细针状野草生成（第二层，局部高草区，密度遮罩）
+function generateThinBlades(
+  seed: number,
+  region: { x0: number; x1: number; z0: number; z1: number },
+  targetBlades: number,
+): Blade[] {
+  const rng = mulberry32(seed);
+  const blades: Blade[] = [];
+  let guard = 0;
+  while (blades.length < targetBlades && guard < 400000) {
+    guard++;
+    const cx = region.x0 + rng() * (region.x1 - region.x0);
+    const cz = region.z0 + rng() * (region.z1 - region.z0);
+    if (avoid(cx, cz)) continue;
+    if (!thinDensity(cx, cz)) continue; // 只在局部高草区
+    const n = 30 + Math.floor(rng() * 12); // 30-41 片/簇
+    const spread = 0.05 + rng() * 0.03;
+    for (let b = 0; b < n; b++) {
+      const dx = (rng() - 0.5) * spread * 2;
+      const dz = (rng() - 0.5) * spread * 2;
+      const dist = Math.hypot(dx, dz) || 0.001;
+      const h = 0.18 + rng() * 0.12; // 1.3-1.7x 基础草
+      const lean = 0.3 + rng() * 0.2;
+      blades.push({
+        x: cx + dx,
+        z: cz + dz,
+        yaw: rng() * Math.PI * 2,
+        leanX: (dx / dist) * lean,
+        leanZ: (dz / dist) * lean,
+        s: h,
+        colorIdx: Math.floor(rng() * THIN_GREENS.length),
+        tier: 0,
+      });
+    }
+  }
+  return blades;
+}
+
+function ThinBladeLayer({ blades }: { blades: Blade[] }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const geom = useMemo(() => createThinBladeGeometry(), []);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const color = useMemo(() => new THREE.Color(), []);
+
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    blades.forEach((b, i) => {
+      dummy.position.set(b.x, terrainHeight(b.x, b.z), b.z);
+      dummy.rotation.set(b.leanX, b.yaw, b.leanZ);
+      dummy.scale.setScalar(b.s);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+      color.set(THIN_GREENS[b.colorIdx % THIN_GREENS.length]);
+      m.setColorAt(i, color);
+    });
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [blades, dummy, color]);
+
+  return (
+    <instancedMesh ref={ref} args={[geom, undefined, blades.length]} frustumCulled={false}>
+      <meshStandardMaterial color="#6B8A3C" side={THREE.DoubleSide} roughness={0.85} />
     </instancedMesh>
   );
 }
@@ -347,12 +448,15 @@ function QrDarkGrass({ grid }: { grid: QrGrid | null }) {
 }
 
 export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
-  // 统一短草坪（加密到 50000 根，替代原来的 32000 短草 + 60000 细针草）
-  const blades = useMemo(() => generateBlades(42, GROUND_REGION, 50000), []);
+  // 第一层：基础草坪 60000 根
+  const blades = useMemo(() => generateBlades(42, GROUND_REGION, 60000), []);
+  // 第二层：细针状野草 60000 根（局部高草区）
+  const thinBlades = useMemo(() => generateThinBlades(12345, GROUND_REGION, 60000), []);
 
   return (
     <group>
       <BladeLayer blades={blades} />
+      <ThinBladeLayer blades={thinBlades} />
       <ScatteredFlowers />
       <QrDarkGrass grid={flowerGrid} />
       <Flowers grid={flowerGrid} />
