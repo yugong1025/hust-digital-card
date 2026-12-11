@@ -15,7 +15,6 @@ import { Vegetation, type QrGrid } from "./Vegetation";
 import { ForestLayer } from "./ForestLayer";
 import { Background } from "./Background";
 import { WetlandPlants } from "./WetlandPlants";
-import { MountainRange } from "./MountainRange";
 import { createTerrainGeometry, terrainHeight, createIslandBaseGeometry } from "./terrain";
 
 const config = SEASONS[DEFAULT_SEASON];
@@ -168,9 +167,6 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
       <mesh geometry={soilGeom} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
-
-      {/* 后方山脊森林（山体已并入主体地形，此处仅山坡植被） */}
-      <MountainRange />
 
       {/* 池塘（左前方，独立自然池塘，随地形下沉） */}
       <Pond position={[-1.2, terrainHeight(-1.2, 0.4), 0.4]} rx={0.85} ry={0.52} leafTexture={leafTexture} lowQuality={lowQuality} />

@@ -32,25 +32,6 @@ function treeMound(x: number, z: number): number {
   return h;
 }
 
-// 后方山脊高程（多峰高斯叠加 + 前缘淡出，山脚与主体地形自然衔接）
-export function mountainHeight(x: number, z: number): number {
-  let h = 0;
-  // 山峰分布在后方两侧，中央留给校史馆/亭子（其基座保持平整）
-  const peaks = [
-    { x: -2.35, z: -1.5, h: 0.42, w: 0.5 },
-    { x: -1.55, z: -1.6, h: 0.5, w: 0.55 },
-    { x: 1.95, z: -1.52, h: 0.46, w: 0.55 },
-    { x: 2.45, z: -1.45, h: 0.34, w: 0.45 },
-  ];
-  for (const p of peaks) {
-    const d = Math.hypot((x - p.x) / p.w, (z - p.z) / (p.w * 0.5));
-    h += p.h * Math.exp(-d * d);
-  }
-  // 前缘淡出：z 越靠后越高，到 z≈-0.9 归零（山脚与地表衔接，不侵入池塘/二维码/前景）
-  const fade = smoothstep(-0.9, -1.7, z);
-  return Math.max(0, h - 0.02) * fade;
-}
-
 // 校园地势（以总宽 W=5 为参照的比例高程，五区设计 + 平滑插值）
 export function terrainHeight(x: number, z: number): number {
   // 建筑基座（校史馆 +0.25、亭子 +0.37 平整）
@@ -82,9 +63,6 @@ export function terrainHeight(x: number, z: number): number {
   // 左前草坪缓丘（+0.1，前景层次）
   const leftHill = Math.hypot((x + 1.75) / 0.85, (z - 1.05) / 0.7);
   h += 0.1 * Math.max(0, 1 - smoothstep(0.5, 1.0, leftHill));
-
-  // 后方山脊（与主体地形连续，非独立平台）
-  h += mountainHeight(x, z);
 
   // 树根隆起 + 极轻自然起伏
   h += treeMound(x, z);

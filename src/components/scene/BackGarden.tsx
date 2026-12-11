@@ -128,39 +128,9 @@ function createPetalGeometry(): THREE.BufferGeometry {
 const GINKGO_COLORS = ["#E8B52A", "#D9A020", "#C98B1F", "#F2C84B"];
 const GREENS = ["#5A8A3C", "#6B9A4A", "#4E7A34", "#7FA04F"];
 
-// 背面山脉剪影（与正面山峰呼应，供湖面倒影）
-function backMountainHeight(x: number): number {
-  let h = 0;
-  const peaks = [
-    { x: -1.5, h: 0.85, w: 0.9 },
-    { x: -0.3, h: 1.4, w: 1.0 },
-    { x: 1.0, h: 1.0, w: 0.85 },
-    { x: 2.1, h: 0.7, w: 0.75 },
-  ];
-  for (const p of peaks) {
-    const d = (x - p.x) / p.w;
-    h += p.h * Math.exp(-d * d);
-  }
-  return Math.max(0, h - 0.03);
-}
-
-function createBackMountain(): THREE.PlaneGeometry {
-  const g = new THREE.PlaneGeometry(5, 1.6, 40, 12);
-  const pos = g.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = -pos.getY(i);
-    pos.setZ(i, backMountainHeight(x) * (1 - z / 1.6) * 0.7);
-  }
-  g.rotateX(-Math.PI / 2);
-  g.computeVertexNormals();
-  return g;
-}
-
 export function BackGarden() {
   const terrain = useMemo(() => createBackTerrain(), []);
   const soil = useMemo(() => createBackSoil(), []);
-  const mountain = useMemo(() => createBackMountain(), []);
   const leafTexture = useMemo(() => createGinkgoLeafTexture("#E8B52A"), []);
 
   const grassRef = useRef<THREE.InstancedMesh>(null);
@@ -341,10 +311,6 @@ export function BackGarden() {
         <meshStandardMaterial vertexColors roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* 背面山脉剪影（远景，湖面倒影来源） */}
-      <mesh geometry={mountain} position={[0, 0.02, -1.7]}>
-        <meshStandardMaterial color="#4A6B42" flatShading roughness={0.95} />
-      </mesh>
       {/* 浅水湖面（映出山脉剪影） */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, -0.7]}>
         <planeGeometry args={[5, 1.8]} />
