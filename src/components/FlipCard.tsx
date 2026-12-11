@@ -18,6 +18,7 @@ import {
 import * as THREE from "three";
 import type { Group } from "three";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import jsQR from "jsqr";
 import { CampusScene } from "./scene/CampusScene";
 import { BackGarden } from "./scene/BackGarden";
@@ -690,17 +691,31 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
             </button>
           </div>
 
-          {/* 进入个人详细网站 */}
-          <button
-            onClick={() => router.push(targetUserId ? `/site?user=${targetUserId}` : profile?.userId ? `/site?user=${profile.userId}` : "/site")}
-            className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white sm:bottom-5 sm:right-5"
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-            </svg>
-            进入个人详细网站
-          </button>
+          {/* 背面入口：团队名片 + 个人网站 */}
+          <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2 sm:bottom-5 sm:right-5">
+            <Link
+              href="/team"
+              className="flex items-center gap-1.5 rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+              团队名片
+            </Link>
+            <button
+              onClick={() => router.push(targetUserId ? `/site?user=${targetUserId}` : profile?.userId ? `/site?user=${profile.userId}` : "/site")}
+              className="flex items-center gap-1.5 rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+              进入个人详细网站
+            </button>
+          </div>
 
           {status === "scanning" && (
             <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
