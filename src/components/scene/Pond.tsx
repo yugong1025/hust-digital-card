@@ -107,6 +107,40 @@ function Sparkles({ rx, ry, count = 36 }: { rx: number; ry: number; count?: numb
   );
 }
 
+// 程序化水面法线贴图（多层正弦波，tileable，供 MeshReflectorMaterial distortion 用）
+function createWaterNormalTexture(size = 128): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d")!;
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  const h = (x: number, y: number) =>
+    Math.sin((x / size) * Math.PI * 2 * 4) * Math.cos((y / size) * Math.PI * 2 * 4) * 0.5 +
+    Math.sin((x / size) * Math.PI * 2 * 9 + (y / size) * Math.PI * 2 * 5) * 0.25 +
+    Math.sin((x / size) * Math.PI * 2 * 2 - (y / size) * Math.PI * 2 * 3) * 0.6;
+  const strength = 1.5;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const hx = h(x + 1, y) - h(x - 1, y);
+      const hy = h(x, y + 1) - h(x, y - 1);
+      const nx = -hx * strength;
+      const ny = -hy * strength;
+      const len = Math.sqrt(nx * nx + ny * ny + 1);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round((nx / len) * 127 + 128);
+      data[idx + 1] = Math.round((ny / len) * 127 + 128);
+      data[idx + 2] = Math.round(127 + 128 / len);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
 export function Pond({
   position,
   rx = 0.85,
@@ -141,6 +175,14 @@ export function Pond({
     return g;
   }, [shape]);
   const bedGeom = useMemo(() => new THREE.ShapeGeometry(shape, 48), [shape]);
+  const normalMap = useMemo(() => createWaterNormalTexture(), []);
+
+  // 动态波纹：滚动法线贴图
+  useFrame((state) => {
+    if (!normalMap) return;
+    normalMap.offset.x = state.clock.elapsedTime * 0.02;
+    normalMap.offset.y = state.clock.elapsedTime * 0.014;
+  });
 
   return (
     <group position={position}>
@@ -162,6 +204,8 @@ export function Pond({
           vertexColors
           metalness={0.05}
           mirror={0.72}
+          distortionMap={normalMap}
+          distortion={0.35}
         />
       </mesh>
 
