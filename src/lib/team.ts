@@ -5,6 +5,7 @@ export interface TeamMember {
   college: string;
   role: string;
   intro: string;
+  userId?: string; // 可选：有则「查看名片」跳 /site?user=<id>，无则显示联系方式
   contact?: { wechat?: string; email?: string };
 }
 

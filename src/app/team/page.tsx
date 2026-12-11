@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { teamData, timeline, projects, type TeamMember } from "@/lib/team";
 import ShareButton from "@/components/ShareButton";
 import SiteNav from "@/components/SiteNav";
@@ -193,9 +194,22 @@ export default function TeamPage() {
                 {selected.contact.email && <div>邮箱：{selected.contact.email}</div>}
               </div>
             )}
+            {selected.userId ? (
+              <Link
+                href={`/site?user=${selected.userId}`}
+                onClick={() => setSelected(null)}
+                className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#2F6FED] py-2 text-sm font-medium text-white transition hover:bg-[#1E5BD8]"
+              >
+                查看名片
+              </Link>
+            ) : (
+              <div className="mt-4 flex items-center justify-center gap-1.5 rounded-full bg-gray-100 py-2 text-sm text-gray-400">
+                示例成员 · 演示
+              </div>
+            )}
             <button
               onClick={() => setSelected(null)}
-              className="mt-4 w-full rounded-full bg-[#2F6FED] py-2 text-sm font-medium text-white transition hover:bg-[#1E5BD8]"
+              className="mt-2 w-full rounded-full border border-gray-200 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50"
             >
               关闭
             </button>

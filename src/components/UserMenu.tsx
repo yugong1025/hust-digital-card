@@ -9,6 +9,7 @@ const MENU = [
   { href: "/profile", label: "编辑资料" },
   { href: "/resume/edit", label: "编辑简历" },
   { href: "/resume3d", label: "3D 简历" },
+  { href: "/team", label: "团队" },
 ];
 
 // 首页右上角「我的」菜单：下拉展示个人网站/编辑资料/编辑简历/3D简历/退出登录
