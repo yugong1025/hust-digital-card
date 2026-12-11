@@ -1,4 +1,5 @@
-// 任务 2：账号 + 档案（文档第 109-126 行示例 schema，两处小改见交付说明）
+// 第二批：名片持久化 / 展示台 / 项目 / 公开权限 / 文件 / 扫描任务
+// 原则：只新增可空字段与新表，不删除旧字段，不破坏现有数据
 generator client {
   provider = "prisma-client-js"
 }
@@ -9,25 +10,156 @@ datasource db {
 }
 
 model User {
-  id        String    @id @default(cuid())
-  email     String    @unique
-  password  String // scrypt 哈希（salt:hash），绝不存明文
-  createdAt DateTime  @default(now())
-  profiles  Profile[]
-  resume    Resume?
+  id         String   @id @default(cuid())
+  email      String   @unique
+  password   String // scrypt 哈希（salt:hash），绝不存明文
+  createdAt  DateTime @default(now())
+  profile    Profile?
+  resume     Resume?
+  card       BusinessCard?
+  projects   Project[]
+  visibility UserVisibility[]
+  files      FileAsset[]
+  scanTasks  ScanTask[]
 }
 
 model Profile {
-  id      String  @id @default(cuid())
-  userId  String  @unique // 一人一份档案（文档示例为一对多，MVP 收敛为一对一）
-  user    User    @relation(fields: [userId], references: [id])
-  name    String
-  college String? // 学院
-  major   String? // 专业
-  intro   String? // 一句话介绍
+  id        String  @id @default(cuid())
+  userId    String  @unique
+  user      User    @relation(fields: [userId], references: [id])
+  // 旧字段（保留）
+  name      String
+  college   String?
+  major     String?
+  intro     String?
+  // 新字段（全可空）
+  nickname  String?
+  avatarUrl String?
+  grade     String?
+  bio       String?
+  studentId String? // 学号：永不进入公开接口
+  phone     String?
+  wechat    String?
+  email     String?
+  website   String?
+  github    String?
+  updatedAt DateTime @default(now()) @updatedAt
 }
 
-// 任务 3：简历素材（经历/技能/教育/项目），JSON 字符串存 SQLite
+model BusinessCard {
+  id              String   @id @default(cuid())
+  userId          String   @unique // MVP：一人一张
+  user            User     @relation(fields: [userId], references: [id])
+  theme           String   @default("autumn")
+  qrImageUrl      String?
+  qrImageHash     String? // sha256(原图字节)
+  qrMatrix        String? // JSON number[][]（合法尺寸见 lib/qr：4*version+17）
+  qrMatrixStatus  String   @default("PENDING") // PENDING|READY|FAILED
+  qrMatrixVersion Int      @default(0) // 递增；PUT 必须 > 当前值
+  qrUpdatedAt     DateTime?
+  sceneConfig     String? // JSON（相机/正反面配置）
+  isPublished     Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  showcase        Showcase?
+}
+
+model Showcase {
+  id           String   @id @default(cuid())
+  cardId       String   @unique // MVP：一张名片一个展示台
+  card         BusinessCard @relation(fields: [cardId], references: [id])
+  title        String?
+  description  String?
+  layoutConfig String? // JSON
+  version      Int      @default(0) // 乐观锁
+  updatedAt    DateTime @updatedAt
+  items        ShowcaseItem[]
+}
+
+model ShowcaseItem {
+  id         String   @id @default(cuid())
+  showcaseId String
+  showcase   Showcase @relation(fields: [showcaseId], references: [id])
+  title      String?
+  category   String?
+  imageUrl   String?
+  modelUrl   String?
+  positionX  Float    @default(0)
+  positionY  Float    @default(0)
+  positionZ  Float    @default(0)
+  rotationX  Float    @default(0)
+  rotationY  Float    @default(0)
+  rotationZ  Float    @default(0)
+  scale      Float    @default(1)
+  sortOrder  Int      @default(0)
+  isPublic   Boolean  @default(false)
+  updatedAt  DateTime @updatedAt
+  @@index([showcaseId])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  title       String
+  category    String
+  description String?
+  startDate   String? // YYYY-MM
+  endDate     String?
+  role        String?
+  imageUrl    String?
+  externalUrl String?
+  sortOrder   Int      @default(0)
+  isPublic    Boolean  @default(false)
+  sourceType  String? // 回填幂等：resume-experience|resume-education|resume-project
+  sourceId    String? // 源数据唯一键
+  updatedAt   DateTime @updatedAt
+  @@unique([userId, sourceType, sourceId])
+  @@index([userId])
+}
+
+model UserVisibility {
+  id       String  @id @default(cuid())
+  userId   String
+  user     User    @relation(fields: [userId], references: [id])
+  fieldKey String // phone/wechat/email/website/github/…
+  isPublic Boolean @default(false) // 未设置=私密
+  @@unique([userId, fieldKey])
+}
+
+model FileAsset {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  purpose   String // avatar|qr|showcase|certificate|model
+  url       String // /uploads/<userId>/<cuid>.<ext> 或 /api/files/<id>
+  path      String?
+  mime      String
+  bytes     Int
+  sha256    String
+  isPublic  Boolean  @default(false) // 默认私密
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model ScanTask {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  idempotencyKey String
+  imageUrl       String
+  provider       String
+  status         String   @default("CREATED") // CREATED|PROCESSING|SUCCEEDED|FAILED|CANCELED
+  modelUrl       String?
+  error          String?
+  retryCount     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+}
+
+// 任务 3：简历素材（经历/技能/教育/项目），JSON 字符串存 SQLite（保留旧结构）
 model Resume {
   id        String   @id @default(cuid())
   userId    String   @unique

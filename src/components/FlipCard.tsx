@@ -377,33 +377,156 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
   const [walkLeafTexture, setWalkLeafTexture] = useState<THREE.Texture | null>(null);
   const [flowerGrid, setFlowerGrid] = useState<QrGrid | null>(null);
   const [qrError, setQrError] = useState("");
+  const [qrVersion, setQrVersion] = useState(0);
+  const [qrStatus, setQrStatus] = useState<"idle" | "extracting" | "uploading" | "ready" | "failed">("idle");
+  const [showcaseVersion, setShowcaseVersion] = useState(0);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState("");
   const qrFileRef = useRef<HTMLInputElement>(null);
 
-  function handleQrFile(file: File) {
+  async function handleQrFile(file: File) {
+    setQrError("");
+    setQrStatus("extracting");
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => {
-      const grid = extractQrGrid(img);
+    const { promise, resolve } = Promise.withResolvers<QrGrid | null>();
+    img.onload = () => resolve(extractQrGrid(img));
+    img.onerror = () => resolve(null);
+    img.src = url;
+    const grid = await promise;
+    URL.revokeObjectURL(url);
+
+    if (!isOwner) {
+      // 非所有者：仅本地预览，不写库
       if (grid) {
         setFlowerGrid(grid);
-        setQrError("");
+        setQrStatus("ready");
       } else {
         setFlowerGrid(null);
+        setQrStatus("failed");
         setQrError("二维码识别失败，请用清晰的正方形二维码图");
       }
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => {
-      setQrError("图片加载失败，请重试");
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
+      return;
+    }
+
+    setQrStatus("uploading");
+    try {
+      const token = localStorage.getItem("token") ?? "";
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("purpose", "qr");
+      const up = await fetch("/api/upload", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      });
+      const upD = await up.json();
+      if (!up.ok) throw new Error(upD?.error ?? "二维码上传失败");
+
+      const nextVersion = qrVersion + 1;
+      const body: Record<string, unknown> = { qrImageUrl: upD.url };
+      if (grid) {
+        body.qrMatrix = grid;
+        body.qrMatrixVersion = nextVersion;
+      }
+      const save = await fetch("/api/card", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      const saveD = await save.json();
+      if (!save.ok) throw new Error(saveD?.error ?? "二维码保存失败");
+
+      setQrVersion(nextVersion);
+      if (grid) {
+        setFlowerGrid(grid);
+        setQrStatus("ready");
+      } else {
+        setFlowerGrid(null);
+        setQrStatus("failed");
+        setQrError("原图已保存，但二维码解析失败；请换清晰图片重试");
+      }
+    } catch (e) {
+      setQrStatus("failed");
+      setQrError(e instanceof Error ? e.message : "二维码保存失败");
+    }
+  }
+
+  async function saveLayout() {
+    if (!isOwner) return;
+    setSaveStatus("saving");
+    setSaveError("");
+    try {
+      const token = localStorage.getItem("token") ?? "";
+      const items = modelUrl
+        ? [{ modelUrl, pos: transform.position, rot: transform.rotation, scale: transform.scale, isPublic: true }]
+        : [];
+      const r = await fetch("/api/showcase", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ version: showcaseVersion, items }),
+      });
+      const d = await r.json();
+      if (r.status === 409) {
+        setSaveStatus("error");
+        setSaveError(`布局已被其他设备修改（最新 v${d.currentVersion}），请刷新后重试`);
+        return;
+      }
+      if (!r.ok) throw new Error(d?.error ?? "保存失败");
+      setShowcaseVersion(d.version);
+      setSaveStatus("saved");
+    } catch (e) {
+      setSaveStatus("error");
+      setSaveError(e instanceof Error ? e.message : "保存失败");
+    }
   }
 
   // 客户端懒创建落叶纹理（SSR 无 document）
   useEffect(() => {
     setWalkLeafTexture(createGinkgoLeafTexture("#E8B52A"));
   }, []);
+
+  // 载入已保存的名片 / 展示台（仅所有者；刷新/重登后恢复）
+  useEffect(() => {
+    if (!isOwner) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+        if (!token) return;
+        const r = await fetch("/api/card", { headers: { Authorization: `Bearer ${token}` } });
+        if (!r.ok) return;
+        const d = await r.json();
+        if (cancelled) return;
+        if (d.card?.qrMatrix) {
+          try {
+            setFlowerGrid(JSON.parse(d.card.qrMatrix) as QrGrid);
+          } catch {
+            /* 旧矩阵损坏则忽略，等待重新提取 */
+          }
+        }
+        setQrVersion(d.card?.qrMatrixVersion ?? 0);
+        if (d.showcase) {
+          setShowcaseVersion(d.showcase.version ?? 0);
+          const it = d.showcase.items?.[0];
+          if (it?.modelUrl) {
+            setModelUrl(it.modelUrl);
+            setTransform({
+              position: [it.positionX, it.positionY, it.positionZ],
+              rotation: [it.rotationX, it.rotationY, it.rotationZ],
+              scale: it.scale,
+            });
+            setStatus("done");
+          }
+        }
+      } catch {
+        /* 加载失败：保留本地状态，不误报成功 */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwner]);
 
   // 视角切换
   useEffect(() => {
@@ -627,6 +750,25 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
             </svg>
             导入微信二维码
           </button>
+          {qrStatus !== "idle" && (
+            <span
+              className={`rounded px-2 py-1 text-right text-[11px] ${
+                qrStatus === "failed"
+                  ? "bg-red-500/80 text-white"
+                  : qrStatus === "ready"
+                    ? "bg-emerald-600/80 text-white"
+                    : "bg-black/50 text-white"
+              }`}
+            >
+              {qrStatus === "extracting"
+                ? "二维码解析中…"
+                : qrStatus === "uploading"
+                  ? "二维码保存中…"
+                  : qrStatus === "ready"
+                    ? "二维码已保存 ✓"
+                    : "二维码保存失败"}
+            </span>
+          )}
           {flowerGrid && (
             <button
               onClick={() => {
@@ -893,6 +1035,26 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
               <NumRow label="缩放" value={transform.scale} onChange={(v) => setField("scale", 0, v)} />
 
               <p className="mt-2 text-[11px] text-gray-400">拖动模型或输入数值；Enter 提交</p>
+            </div>
+          )}
+
+          {editing && (
+            <div className="absolute bottom-24 right-4 z-20 flex flex-col items-end gap-1">
+              <button
+                onClick={saveLayout}
+                disabled={saveStatus === "saving"}
+                className="rounded-full bg-[#2F6FED] px-5 py-2 text-sm font-semibold text-white shadow transition hover:bg-[#1E5BD8] disabled:opacity-60"
+              >
+                {saveStatus === "saving" ? "保存中…" : "保存布局"}
+              </button>
+              {saveStatus === "saved" && (
+                <span className="rounded bg-emerald-600/90 px-2 py-1 text-[11px] text-white">已保存</span>
+              )}
+              {saveStatus === "error" && (
+                <span className="max-w-[240px] rounded bg-red-500/90 px-2 py-1 text-right text-[11px] text-white">
+                  {saveError}
+                </span>
+              )}
             </div>
           )}
 
