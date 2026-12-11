@@ -323,13 +323,35 @@ function Card({
   );
 }
 
-export default function FlipCard() {
+export default function FlipCard({ targetUserId = null }: { targetUserId?: string | null }) {
   const router = useRouter();
   const { profile, loading, loggedIn } = useAuth();
   const [flipped, setFlipped] = useState(false);
   const [view, setView] = useState<ViewName>("front");
   const [mode, setMode] = useState<Mode>("orbit");
   const [transformMode, setTransformMode] = useState<TransformMode>("translate");
+
+  // 分享场景：?user=<id> 拉取对方公开档案，正面显示对方姓名/学院
+  const [targetProfile, setTargetProfile] = useState<{ name: string; college: string | null; major: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!targetUserId) {
+      setTargetProfile(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/site?userId=${encodeURIComponent(targetUserId)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled) setTargetProfile(d?.profile ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setTargetProfile(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [targetUserId]);
 
   const [imageUrl, setImageUrl] = useState("");
   const [modelUrl, setModelUrl] = useState<string | null>(null);
@@ -533,16 +555,20 @@ export default function FlipCard() {
         <>
           <div className="pointer-events-none absolute inset-0">
             <div
-              onClick={() => router.push(loggedIn ? "/profile" : "/login")}
+              onClick={() => router.push(targetUserId ? `/site?user=${targetUserId}` : loggedIn ? "/profile" : "/login")}
               className="pointer-events-auto absolute left-6 top-6 cursor-pointer select-none whitespace-nowrap rounded-full bg-black/35 px-4 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-black/55"
             >
-              {loading
-                ? "华科学子 · …"
-                : !loggedIn
-                  ? "华科学子 · 登录"
-                  : profile?.name
-                    ? `华科学子 · ${profile.name}${profile.college ? ` · ${profile.college}` : ""}`
-                    : "华科学子 · 完善档案"}
+              {targetUserId
+                ? targetProfile
+                  ? `华科学子 · ${targetProfile.name}${targetProfile.college ? ` · ${targetProfile.college}` : ""}`
+                  : "华科学子 · …"
+                : loading
+                  ? "华科学子 · …"
+                  : !loggedIn
+                    ? "华科学子 · 登录"
+                    : profile?.name
+                      ? `华科学子 · ${profile.name}${profile.college ? ` · ${profile.college}` : ""}`
+                      : "华科学子 · 完善档案"}
             </div>
           </div>
           <div className="absolute bottom-4 right-4 flex rounded-full bg-white/90 p-1 shadow-lg backdrop-blur sm:bottom-5 sm:right-5">
@@ -666,7 +692,7 @@ export default function FlipCard() {
 
           {/* 进入个人详细网站 */}
           <button
-            onClick={() => router.push("/site")}
+            onClick={() => router.push(targetUserId ? `/site?user=${targetUserId}` : profile?.userId ? `/site?user=${profile.userId}` : "/site")}
             className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white sm:bottom-5 sm:right-5"
           >
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

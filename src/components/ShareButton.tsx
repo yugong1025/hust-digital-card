@@ -2,16 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { useAuth } from "./AuthProvider";
 
 // 分享按钮：生成当前页 URL 的二维码 + 复制链接
-export default function ShareButton({ label = "分享" }: { label?: string }) {
+// shareTarget="site" 时分享个人网站 /site?user=<当前 userId>（扫码直达对方名片+网站）
+export default function ShareButton({ label = "分享", shareTarget = "page" }: { label?: string; shareTarget?: "site" | "page" }) {
+  const { profile, loggedIn } = useAuth();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    setUrl(window.location.href);
-  }, []);
+    if (shareTarget === "site" && loggedIn && profile?.userId) {
+      setUrl(`${window.location.origin}/site?user=${profile.userId}`);
+    } else {
+      setUrl(window.location.href);
+    }
+  }, [shareTarget, loggedIn, profile]);
 
   async function copy() {
     try {
