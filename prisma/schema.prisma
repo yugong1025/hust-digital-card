@@ -83,30 +83,36 @@ model Showcase {
 }
 
 model ShowcaseItem {
-  id         String   @id @default(cuid())
-  showcaseId String
-  showcase   Showcase @relation(fields: [showcaseId], references: [id])
-  title      String?
-  category   String?
-  imageUrl   String?
-  modelUrl   String?
-  positionX  Float    @default(0)
-  positionY  Float    @default(0)
-  positionZ  Float    @default(0)
-  rotationX  Float    @default(0)
-  rotationY  Float    @default(0)
-  rotationZ  Float    @default(0)
-  scale      Float    @default(1)
-  sortOrder  Int      @default(0)
-  isPublic   Boolean  @default(false)
-  updatedAt  DateTime @updatedAt
+  id          String   @id @default(cuid())
+  showcaseId  String
+  showcase    Showcase @relation(fields: [showcaseId], references: [id])
+  title       String?
+  category    String?
+  description String?
+  imageUrl    String?
+  modelUrl    String?
+  positionX   Float    @default(0)
+  positionY   Float    @default(0)
+  positionZ   Float    @default(0)
+  rotationX   Float    @default(0)
+  rotationY   Float    @default(0)
+  rotationZ   Float    @default(0)
+  scale       Float    @default(1)
+  sortOrder   Int      @default(0)
+  isPublic    Boolean  @default(false)
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
   @@index([showcaseId])
+  @@index([projectId])
 }
 
 model Project {
   id          String   @id @default(cuid())
   userId      String
   user        User     @relation(fields: [userId], references: [id])
+  showcaseItems ShowcaseItem[]
   title       String
   category    String
   description String?

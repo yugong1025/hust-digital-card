@@ -24,8 +24,10 @@ function num(v: unknown, min: number, max: number, name: string): number {
 }
 
 type ItemInput = {
+  id?: string | null;
   title?: string | null;
   category?: string | null;
+  description?: string | null;
   imageUrl?: string | null;
   modelUrl?: string | null;
   pos: [number, number, number];
@@ -33,6 +35,7 @@ type ItemInput = {
   scale: number;
   sortOrder?: number;
   isPublic?: boolean;
+  projectId?: string | null;
 };
 
 function validateItems(userId: string, items: unknown): ItemInput[] {
@@ -44,6 +47,7 @@ function validateItems(userId: string, items: unknown): ItemInput[] {
       if (!u.startsWith(`/uploads/${userId}/`)) throw new Error("file not owned by user");
       return u;
     }
+    if (u.startsWith("/api/files/")) return u; // 归属在 saveShowcase 中异步校验
     if (u.startsWith("https://")) return u; // 第三方生成的模型 URL
     throw new Error("invalid file url");
   };
@@ -54,8 +58,13 @@ function validateItems(userId: string, items: unknown): ItemInput[] {
         ? [num(v[0], -2, 2, "x"), num(v[1], -2, 2, "y"), num(v[2], -2, 2, "z")]
         : [0, 0, 0];
     return {
+      id: typeof it.id === "string" && it.id ? it.id : null,
       title: typeof it.title === "string" && it.title ? it.title.slice(0, 100) : null,
       category: typeof it.category === "string" && it.category ? it.category.slice(0, 40) : null,
+      description:
+        typeof it.description === "string" && it.description.trim()
+          ? it.description.trim().slice(0, 2000)
+          : null,
       imageUrl: ownUpload(it.imageUrl),
       modelUrl: ownUpload(it.modelUrl),
       pos: arr3(it.pos),
@@ -63,6 +72,7 @@ function validateItems(userId: string, items: unknown): ItemInput[] {
       scale: num(it.scale ?? 1, 0.01, 100, "scale"),
       sortOrder: typeof it.sortOrder === "number" ? Math.max(0, Math.min(999, Math.floor(it.sortOrder))) : i,
       isPublic: it.isPublic === true,
+      projectId: typeof it.projectId === "string" && it.projectId ? it.projectId : null,
     };
   });
 }
@@ -168,32 +178,71 @@ export async function saveShowcase(userId: string, version: unknown, items: unkn
   if (!Number.isInteger(version)) throw new Error("invalid version");
   const v = version as number;
   const validated = validateItems(userId, items);
+
+  // 归属校验：projectId 必须属于本人；/api/files 资源必须属于本人
+  const projectIds = [
+    ...new Set(validated.map((i) => i.projectId).filter((id): id is string => !!id)),
+  ];
+  if (projectIds.length > 0) {
+    const cnt = await prisma.project.count({ where: { id: { in: projectIds }, userId } });
+    if (cnt !== projectIds.length) throw new Error("project not owned");
+  }
+  const fileIds = [
+    ...new Set(
+      validated
+        .flatMap((i) => [i.imageUrl, i.modelUrl])
+        .filter((u): u is string => !!u && u.startsWith("/api/files/"))
+        .map((u) => u.split("/").pop() ?? "")
+        .filter(Boolean),
+    ),
+  ];
+  if (fileIds.length > 0) {
+    const cnt = await prisma.fileAsset.count({ where: { id: { in: fileIds }, userId } });
+    if (cnt !== fileIds.length) throw new Error("file not owned");
+  }
+
   const { card } = await getCard(userId);
   return prisma.$transaction(async (tx) => {
     const current = await tx.showcase.findUnique({ where: { cardId: card.id } });
     if (!current) throw new Error("showcase missing");
     if (current.version !== v) throw new ShowcaseConflictError(current.version);
-    await tx.showcaseItem.deleteMany({ where: { showcaseId: current.id } });
-    if (validated.length > 0) {
-      await tx.showcaseItem.createMany({
-        data: validated.map((it, i) => ({
-          showcaseId: current.id,
-          title: it.title,
-          category: it.category,
-          imageUrl: it.imageUrl,
-          modelUrl: it.modelUrl,
-          positionX: it.pos[0],
-          positionY: it.pos[1],
-          positionZ: it.pos[2],
-          rotationX: it.rot[0],
-          rotationY: it.rot[1],
-          rotationZ: it.rot[2],
-          scale: it.scale,
-          sortOrder: it.sortOrder ?? i,
-          isPublic: it.isPublic,
-        })),
-      });
+
+    const existing = await tx.showcaseItem.findMany({
+      where: { showcaseId: current.id },
+      select: { id: true },
+    });
+    const existingIds = new Set(existing.map((e) => e.id));
+    const keep = new Set<string>();
+
+    for (const [i, it] of validated.entries()) {
+      const data = {
+        title: it.title,
+        category: it.category,
+        description: it.description,
+        imageUrl: it.imageUrl,
+        modelUrl: it.modelUrl,
+        positionX: it.pos[0],
+        positionY: it.pos[1],
+        positionZ: it.pos[2],
+        rotationX: it.rot[0],
+        rotationY: it.rot[1],
+        rotationZ: it.rot[2],
+        scale: it.scale,
+        sortOrder: it.sortOrder ?? i,
+        isPublic: it.isPublic,
+        projectId: it.projectId,
+      };
+      if (it.id) {
+        if (!existingIds.has(it.id)) throw new Error("item not owned");
+        await tx.showcaseItem.update({ where: { id: it.id }, data });
+        keep.add(it.id);
+      } else {
+        const created = await tx.showcaseItem.create({ data: { showcaseId: current.id, ...data } });
+        keep.add(created.id);
+      }
     }
+    await tx.showcaseItem.deleteMany({ where: { showcaseId: current.id, id: { notIn: [...keep] } } });
+
     const updated = await tx.showcase.update({ where: { id: current.id }, data: { version: current.version + 1 } });
     const savedItems = await tx.showcaseItem.findMany({ where: { showcaseId: current.id }, orderBy: { sortOrder: "asc" } });
     return { version: updated.version, items: savedItems };

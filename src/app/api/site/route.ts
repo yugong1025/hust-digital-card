@@ -62,9 +62,37 @@ export async function GET(req: NextRequest) {
   const showcase = card
     ? await prisma.showcase.findUnique({
         where: { cardId: card.id },
-        include: { items: { where: { isPublic: true }, orderBy: { sortOrder: "asc" } } },
+        include: {
+          items: {
+            where: { isPublic: true },
+            orderBy: { sortOrder: "asc" },
+            include: { project: { select: { id: true, title: true, category: true, isPublic: true } } },
+          },
+        },
       })
     : null;
+
+  // 仅返回公开字段；关联项目摘要只在项目 isPublic 时附带，避免私密项目泄露
+  const publicShowcaseItems = (showcase?.items ?? []).map((it) => ({
+    id: it.id,
+    title: it.title,
+    category: it.category,
+    description: it.description,
+    imageUrl: it.imageUrl,
+    modelUrl: it.modelUrl,
+    positionX: it.positionX,
+    positionY: it.positionY,
+    positionZ: it.positionZ,
+    rotationX: it.rotationX,
+    rotationY: it.rotationY,
+    rotationZ: it.rotationZ,
+    scale: it.scale,
+    sortOrder: it.sortOrder,
+    project:
+      it.project && it.project.isPublic
+        ? { id: it.project.id, title: it.project.title, category: it.project.category }
+        : null,
+  }));
 
   // 简历：只返回公开项目的「投影」，不返回原始 Resume JSON
   const experienceLike = publicProjects.filter((p) => p.category === "实习/工作");
@@ -97,7 +125,7 @@ export async function GET(req: NextRequest) {
       classification: classifyResume(resumeProjection),
       qrImageUrl: card?.qrImageUrl ?? null,
       qrMatrixStatus: card?.qrMatrixStatus ?? null,
-      showcaseItems: showcase?.items ?? [],
+      showcaseItems: publicShowcaseItems,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
