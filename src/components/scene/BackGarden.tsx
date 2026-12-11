@@ -145,7 +145,7 @@ function backMountainHeight(x: number): number {
 }
 
 function createBackMountain(): THREE.PlaneGeometry {
-  const g = new THREE.PlaneGeometry(6.5, 1.6, 44, 12);
+  const g = new THREE.PlaneGeometry(5, 1.6, 40, 12);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);

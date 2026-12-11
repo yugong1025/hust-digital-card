@@ -69,6 +69,15 @@ function fernZone(x: number, z: number): boolean {
   return false;
 }
 
+// 中部林间草地（填补建筑/池塘/二维码之间的空缺，植被疏密自然过渡）
+function meadowZone(x: number, z: number): boolean {
+  // 中部核心带
+  if (x > -0.85 && x < 1.45 && z > -0.95 && z < 0.9) return true;
+  // 校史馆与亭子之间的过渡带
+  if (x > -0.85 && x < 0.4 && z > -1.2 && z < -0.8) return true;
+  return false;
+}
+
 export function ForestLayer() {
   // 蕨类
   const fernRef = useRef<THREE.InstancedMesh>(null);
@@ -98,11 +107,11 @@ export function ForestLayer() {
     const rng = mulberry32(202401);
     const items: Item[] = [];
     let guard = 0;
-    while (items.length < 48 && guard < 30000) {
+    while (items.length < 70 && guard < 40000) {
       guard++;
       const x = -2.45 + rng() * 4.9;
       const z = -1.6 + rng() * 3.2;
-      if (forestAvoid(x, z) || !fernZone(x, z)) continue;
+      if (forestAvoid(x, z) || (!fernZone(x, z) && !meadowZone(x, z))) continue;
       items.push({ x, z, yaw: rng() * Math.PI * 2, s: 0.5 + rng() * 0.5, ci: Math.floor(rng() * FERN_GREENS.length) });
     }
     return items;
@@ -112,13 +121,13 @@ export function ForestLayer() {
     const rng = mulberry32(202402);
     const items: Item[] = [];
     let guard = 0;
-    while (items.length < 26 && guard < 30000) {
+    while (items.length < 42 && guard < 40000) {
       guard++;
       const x = -2.4 + rng() * 4.8;
       const z = -1.55 + rng() * 3.1;
       if (forestAvoid(x, z)) continue;
-      // 灌木分布在树周边 + 随机
-      const nearTree = fernZone(x, z) || rng() < 0.15;
+      // 灌木分布在树周边 + 中部林间草地（疏密变化）
+      const nearTree = fernZone(x, z) || meadowZone(x, z) || rng() < 0.12;
       if (!nearTree) continue;
       items.push({ x, z, yaw: rng() * Math.PI * 2, s: 0.18 + rng() * 0.2, ci: Math.floor(rng() * SHRUB_COLORS.length) });
     }
@@ -262,10 +271,10 @@ export function ForestLayer() {
 
   return (
     <group>
-      <instancedMesh ref={fernRef} args={[fernGeom, undefined, 48]} frustumCulled={false}>
+      <instancedMesh ref={fernRef} args={[fernGeom, undefined, 70]} frustumCulled={false}>
         <meshStandardMaterial color="#4E8A4A" side={THREE.DoubleSide} roughness={0.85} />
       </instancedMesh>
-      <instancedMesh ref={shrubRef} args={[undefined, undefined, 26]} frustumCulled={false}>
+      <instancedMesh ref={shrubRef} args={[undefined, undefined, 42]} frustumCulled={false}>
         <dodecahedronGeometry args={[0.5, 0]} />
         <meshStandardMaterial color="#5B8A3C" flatShading roughness={0.9} />
       </instancedMesh>

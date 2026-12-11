@@ -169,8 +169,8 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
         <meshStandardMaterial vertexColors roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* 真实山脉（背景，连续地形 + 山坡森林，不遮挡建筑） */}
-      <MountainRange position={[0, 0, -2.1]} />
+      {/* 后方山脊森林（山体已并入主体地形，此处仅山坡植被） */}
+      <MountainRange />
 
       {/* 池塘（左前方，独立自然池塘，随地形下沉） */}
       <Pond position={[-1.2, terrainHeight(-1.2, 0.4), 0.4]} rx={0.85} ry={0.52} leafTexture={leafTexture} lowQuality={lowQuality} />
