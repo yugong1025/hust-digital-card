@@ -51,11 +51,13 @@ function createThinBladeGeometry(): THREE.BufferGeometry {
   return new THREE.ShapeGeometry(s, 6);
 }
 
-// 避让区（池塘、校史馆、亭子）
+// 避让区（池塘、校史馆、亭子、二维码花田）
 function avoid(x: number, z: number): boolean {
   if (inPond(x, z)) return true;
   if (x > -0.7 && x < 1.7 && z > -1.6 && z < -0.95) return true;
   if (Math.hypot(x + 1.9, z + 1.15) < 1.05) return true;
+  // 二维码花田（普通草避让，白花/深绿模块独立生成，避免遮挡码）
+  if (x > 0 && x < 2.0 && z > -0.4 && z < 1.6) return true;
   return false;
 }
 
@@ -238,6 +240,7 @@ function ThinBladeLayer({ blades }: { blades: Blade[] }) {
 function Flowers({ grid }: { grid: QrGrid | null }) {
   const petalRef = useRef<THREE.InstancedMesh>(null);
   const centerRef = useRef<THREE.InstancedMesh>(null);
+  const stemRef = useRef<THREE.InstancedMesh>(null);
   const petalGeom = useMemo(() => {
     const shape = new THREE.Shape();
     for (let i = 0; i < 5; i++) {
@@ -256,6 +259,7 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     g.rotateX(-Math.PI / 2);
     return g;
   }, []);
+  const stemGeom = useMemo(() => new THREE.CylinderGeometry(0.004, 0.006, 1, 4), []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const MAX = 8192;
 
@@ -290,25 +294,38 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
   useLayoutEffect(() => {
     const p = petalRef.current;
     const c = centerRef.current;
-    if (!p || !c) return;
+    const st = stemRef.current;
+    if (!p || !c || !st) return;
     const rng = mulberry32(999);
     positions.forEach(([x, z, finder], i) => {
-      dummy.position.set(x, terrainHeight(x, z) + 0.12, z); // 花在草高附近
+      const gy = terrainHeight(x, z);
+      dummy.position.set(x, gy + 0.38, z); // 花冠高于草地最高点(0.30)
       dummy.rotation.y = rng() * Math.PI * 2;
       const s = (finder ? 0.3 : 0.24) + rng() * 0.1; // 小花簇
       dummy.scale.setScalar(s);
       dummy.updateMatrix();
       p.setMatrixAt(i, dummy.matrix);
       c.setMatrixAt(i, dummy.matrix);
+      // 花茎（从地面到花冠）
+      dummy.position.set(x, gy + 0.19, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 0.38, 1);
+      dummy.updateMatrix();
+      st.setMatrixAt(i, dummy.matrix);
     });
     p.count = positions.length;
     c.count = positions.length;
+    st.count = positions.length;
     p.instanceMatrix.needsUpdate = true;
     c.instanceMatrix.needsUpdate = true;
+    st.instanceMatrix.needsUpdate = true;
   }, [positions, dummy]);
 
   return (
     <group>
+      <instancedMesh ref={stemRef} args={[stemGeom, undefined, MAX]} frustumCulled={false}>
+        <meshStandardMaterial color="#5A7A34" roughness={0.85} />
+      </instancedMesh>
       <instancedMesh ref={petalRef} args={[petalGeom, undefined, MAX]} frustumCulled={false}>
         <meshStandardMaterial color="#FFFFFF" roughness={0.6} side={THREE.DoubleSide} />
       </instancedMesh>
@@ -440,7 +457,7 @@ function QrDarkGrass({ grid }: { grid: QrGrid | null }) {
     positions.forEach(([x, z], i) => {
       dummy.position.set(x, terrainHeight(x, z), z);
       dummy.rotation.set(0.18 + rng() * 0.2, rng() * Math.PI * 2, 0.18 + rng() * 0.2);
-      dummy.scale.setScalar(0.15 + rng() * 0.04); // 略高于基础草（0.10-0.14）
+      dummy.scale.setScalar(0.32 + rng() * 0.06); // 深色模块高草，略低于花冠(0.38)
       dummy.updateMatrix();
       m.setMatrixAt(i, dummy.matrix);
       color.set(DARK_GREENS[i % DARK_GREENS.length]);

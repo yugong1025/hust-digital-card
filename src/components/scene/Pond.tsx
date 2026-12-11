@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useMemo } from "react";
 import { MeshReflectorMaterial } from "@react-three/drei";
 import * as THREE from "three";
 
@@ -60,87 +59,6 @@ const GRASS = [
   { a: 1.42 * Math.PI, r: 1.12, s: 0.5 },
 ];
 
-// 水面波光：小白点随机闪烁（useFrame 动画，低画质关闭）
-function Sparkles({ rx, ry, count = 36 }: { rx: number; ry: number; count?: number }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  const geom = useMemo(() => {
-    const g = new THREE.CircleGeometry(1, 8);
-    g.rotateX(-Math.PI / 2);
-    return g;
-  }, []);
-  const data = useMemo(() => {
-    const pts: { x: number; z: number; phase: number; speed: number; size: number }[] = [];
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.sqrt(Math.random());
-      pts.push({
-        x: Math.cos(a) * rx * r * 0.75,
-        z: Math.sin(a) * ry * r * 0.75,
-        phase: Math.random() * Math.PI * 2,
-        speed: 0.8 + Math.random() * 2.2,
-        size: 0.006 + Math.random() * 0.014,
-      });
-    }
-    return pts;
-  }, [rx, ry, count]);
-
-  useFrame((state) => {
-    const m = ref.current;
-    if (!m) return;
-    const t = state.clock.elapsedTime;
-    data.forEach((p, i) => {
-      const tw = Math.sin(t * p.speed + p.phase);
-      const s = tw > 0.1 ? p.size * (0.4 + tw * 0.6) : p.size * 0.15;
-      dummy.position.set(p.x, 0.045, p.z);
-      dummy.scale.set(s, s, 1);
-      dummy.updateMatrix();
-      m.setMatrixAt(i, dummy.matrix);
-    });
-    m.instanceMatrix.needsUpdate = true;
-  });
-
-  return (
-    <instancedMesh ref={ref} args={[geom, undefined, count]} frustumCulled={false}>
-      <meshBasicMaterial color="#FFFFFF" transparent opacity={0.85} side={THREE.DoubleSide} depthWrite={false} />
-    </instancedMesh>
-  );
-}
-
-// 程序化水面法线贴图（多层正弦波，tileable，供 MeshReflectorMaterial distortion 用）
-function createWaterNormalTexture(size = 128): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext("2d")!;
-  const img = ctx.createImageData(size, size);
-  const data = img.data;
-  const h = (x: number, y: number) =>
-    Math.sin((x / size) * Math.PI * 2 * 4) * Math.cos((y / size) * Math.PI * 2 * 4) * 0.5 +
-    Math.sin((x / size) * Math.PI * 2 * 9 + (y / size) * Math.PI * 2 * 5) * 0.25 +
-    Math.sin((x / size) * Math.PI * 2 * 2 - (y / size) * Math.PI * 2 * 3) * 0.6;
-  const strength = 1.5;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const hx = h(x + 1, y) - h(x - 1, y);
-      const hy = h(x, y + 1) - h(x, y - 1);
-      const nx = -hx * strength;
-      const ny = -hy * strength;
-      const len = Math.sqrt(nx * nx + ny * ny + 1);
-      const idx = (y * size + x) * 4;
-      data[idx] = Math.round((nx / len) * 127 + 128);
-      data[idx + 1] = Math.round((ny / len) * 127 + 128);
-      data[idx + 2] = Math.round(127 + 128 / len);
-      data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 3);
-  return tex;
-}
-
 export function Pond({
   position,
   rx = 0.85,
@@ -175,14 +93,6 @@ export function Pond({
     return g;
   }, [shape]);
   const bedGeom = useMemo(() => new THREE.ShapeGeometry(shape, 48), [shape]);
-  const normalMap = useMemo(() => createWaterNormalTexture(), []);
-
-  // 动态波纹：滚动法线贴图
-  useFrame((state) => {
-    if (!normalMap) return;
-    normalMap.offset.x = state.clock.elapsedTime * 0.02;
-    normalMap.offset.y = state.clock.elapsedTime * 0.014;
-  });
 
   return (
     <group position={position}>
@@ -204,13 +114,10 @@ export function Pond({
           vertexColors
           metalness={0.05}
           mirror={0.72}
-          distortionMap={normalMap}
-          distortion={0.35}
         />
       </mesh>
 
       {/* 波光粼粼（低画质关闭） */}
-      {!lowQuality && <Sparkles rx={rx} ry={ry} />}
 
       {/* 岸边景观石（大/中/小三级，自然分布） */}
       {ROCKS.map((rock, i) => {
