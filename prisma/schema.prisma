@@ -150,6 +150,7 @@ model ScanTask {
   imageUrl       String
   provider       String
   status         String   @default("CREATED") // CREATED|PROCESSING|SUCCEEDED|FAILED|CANCELED
+  providerTaskId String? // 第三方任务 ID（用于保存失败后的恢复，避免重复创建/扣费）
   modelUrl       String?
   error          String?
   retryCount     Int      @default(0)
