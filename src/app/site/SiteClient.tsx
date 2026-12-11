@@ -6,7 +6,30 @@ import { useAuth } from "@/components/AuthProvider";
 import { getToken } from "@/lib/authClient";
 import type { Experience, Education, Project, ResumeInput } from "@/lib/resume";
 
-type PublicProfile = { name: string; college: string | null; major: string | null; intro: string | null };
+type PublicProfile = {
+  name: string;
+  college: string | null;
+  major: string | null;
+  intro: string | null;
+  researchDirection?: string | null;
+  interests?: string | null;
+  skills?: string | null;
+  tags?: string | null;
+  motto?: string | null;
+};
+
+type PublicProject = {
+  id: string;
+  title: string;
+  category: string;
+  description?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  role?: string | null;
+  imageUrl?: string | null;
+  externalUrl?: string | null;
+  sortOrder: number;
+};
 
 type SectionKey = "intro" | "education" | "experience" | "skills" | "projects";
 
@@ -37,6 +60,7 @@ export function SiteClient({ targetUserId }: { targetUserId: string | null }) {
   const { profile: myProfile, loggedIn, loading: authLoading } = useAuth();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [resume, setResume] = useState<ResumeInput | null>(null);
+  const [projectsRaw, setProjectsRaw] = useState<PublicProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [scene, setScene] = useState("job");
@@ -52,18 +76,33 @@ export function SiteClient({ targetUserId }: { targetUserId: string | null }) {
       setError("");
       try {
         if (isOwner) {
-          // 本人：profile 来自 AuthProvider，resume 走鉴权接口
-          setProfile({
-            name: myProfile!.name,
-            college: myProfile!.college,
-            major: myProfile!.major,
-            intro: myProfile!.intro,
-          });
+          // 本人：完整档案（含新字段）+ 简历 + 项目
           const token = getToken();
-          const res = await fetch("/api/resume", { headers: { Authorization: `Bearer ${token}` } });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data?.error || "加载失败");
-          if (!cancelled) setResume(data.resume ?? null);
+          const [pr, rr, pj] = await Promise.all([
+            fetch("/api/profile", { headers: { Authorization: `Bearer ${token}` } }),
+            fetch("/api/resume", { headers: { Authorization: `Bearer ${token}` } }),
+            fetch("/api/projects", { headers: { Authorization: `Bearer ${token}` } }),
+          ]);
+          const prd = await pr.json();
+          const rd = await rr.json();
+          const pjd = await pj.json();
+          if (!rr.ok) throw new Error(rd?.error || "加载失败");
+          if (!cancelled) {
+            const p = (prd.profile ?? {}) as Record<string, unknown>;
+            setProfile({
+              name: String(p.name ?? myProfile!.name),
+              college: typeof p.college === "string" ? p.college : myProfile!.college,
+              major: typeof p.major === "string" ? p.major : myProfile!.major,
+              intro: typeof p.intro === "string" ? p.intro : myProfile!.intro,
+              researchDirection: typeof p.researchDirection === "string" ? p.researchDirection : null,
+              interests: typeof p.interests === "string" ? p.interests : null,
+              skills: typeof p.skills === "string" ? p.skills : null,
+              tags: typeof p.tags === "string" ? p.tags : null,
+              motto: typeof p.motto === "string" ? p.motto : null,
+            });
+            setResume(rd.resume ?? null);
+            setProjectsRaw(pjd.items ?? []);
+          }
         } else if (targetUserId) {
           // 访客：公开接口
           const res = await fetch(`/api/site?userId=${encodeURIComponent(targetUserId)}`);
@@ -72,6 +111,7 @@ export function SiteClient({ targetUserId }: { targetUserId: string | null }) {
           if (!cancelled) {
             setProfile(data.profile ?? null);
             setResume(data.resume ?? null);
+            setProjectsRaw(data.projects ?? []);
           }
         } else {
           if (!cancelled) {
@@ -185,6 +225,21 @@ export function SiteClient({ targetUserId }: { targetUserId: string | null }) {
             </div>
           </div>
           {profile.intro && <p className="mt-4 text-sm leading-relaxed text-white/70">{profile.intro}</p>}
+          {(profile.researchDirection || profile.skills || profile.tags) && (
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">
+              {profile.researchDirection && (
+                <span className="rounded-full bg-[#2F6FED]/20 px-2.5 py-1 text-[#8FB4FF]">
+                  研究方向：{profile.researchDirection}
+                </span>
+              )}
+              {profile.skills && (
+                <span className="rounded-full bg-emerald-600/20 px-2.5 py-1 text-emerald-300">技能：{profile.skills}</span>
+              )}
+              {profile.tags && (
+                <span className="rounded-full bg-white/10 px-2.5 py-1 text-white/60">标签：{profile.tags}</span>
+              )}
+            </div>
+          )}
         </header>
 
         {/* 场景模板 tab */}
@@ -212,6 +267,44 @@ export function SiteClient({ targetUserId }: { targetUserId: string | null }) {
           ))}
           {activeScene.order.every((k) => !hasContent(k)) && (
             <p className="text-center text-sm text-white/40">该场景暂无内容，先去「编辑简历」完善一下吧。</p>
+          )}
+
+          {projectsRaw.length > 0 && (
+            <section className="rounded-2xl bg-white/10 p-6">
+              <h2 className="text-lg font-semibold text-white/90">公开项目</h2>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {projectsRaw.map((p) => (
+                  <div key={p.id} className="rounded-xl bg-white/5 p-3">
+                    {p.imageUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.imageUrl} alt="" className="mb-2 h-28 w-full rounded-lg object-cover" />
+                    )}
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-semibold">{p.title}</span>
+                      <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/60">
+                        {p.category}
+                      </span>
+                    </div>
+                    {(p.startDate || p.endDate) && (
+                      <div className="mt-1 text-[11px] text-white/40">
+                        {[p.startDate, p.endDate].filter(Boolean).join(" ~ ")}
+                      </div>
+                    )}
+                    {p.description && <p className="mt-1 line-clamp-3 text-xs text-white/60">{p.description}</p>}
+                    {p.externalUrl && (
+                      <a
+                        href={p.externalUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 inline-block text-[11px] text-[#8FB4FF] hover:underline"
+                      >
+                        查看链接 →
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </div>
       </div>

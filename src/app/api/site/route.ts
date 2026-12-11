@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   const visRows = await prisma.userVisibility.findMany({ where: { userId } });
   const vis: Record<string, boolean> = Object.fromEntries(visRows.map((v) => [v.fieldKey, v.isPublic]));
 
-  // 白名单：基础字段公开；联系方式仅 isPublic；studentId 永不出现
+  // 白名单：基础字段公开；可切换字段仅 isPublic；studentId 永不出现
   const publicProfile = {
     name: profile.name,
     nickname: profile.nickname,
@@ -28,12 +28,17 @@ export async function GET(req: NextRequest) {
     major: profile.major,
     grade: profile.grade,
     intro: profile.intro,
-    bio: profile.bio,
+    ...(vis.bio ? { bio: profile.bio } : {}),
     ...(vis.phone ? { phone: profile.phone } : {}),
     ...(vis.wechat ? { wechat: profile.wechat } : {}),
     ...(vis.email ? { email: profile.email } : {}),
     ...(vis.website ? { website: profile.website } : {}),
     ...(vis.github ? { github: profile.github } : {}),
+    ...(vis.researchDirection ? { researchDirection: profile.researchDirection } : {}),
+    ...(vis.interests ? { interests: profile.interests } : {}),
+    ...(vis.skills ? { skills: profile.skills } : {}),
+    ...(vis.tags ? { tags: profile.tags } : {}),
+    ...(vis.motto ? { motto: profile.motto } : {}),
   };
 
   const publicProjects = await prisma.project.findMany({

@@ -76,7 +76,7 @@ export async function PUT(req: NextRequest) {
     for (const p of validated) {
       if (p.id && !own.has(p.id)) return NextResponse.json({ error: "project not owned" }, { status: 403 });
     }
-    const keep = new Set(validated.filter((p) => p.id).map((p) => p.id as string));
+    const keep = new Set<string>();
     await prisma.$transaction(async (tx) => {
       for (const p of validated) {
         const data = {
@@ -91,8 +91,13 @@ export async function PUT(req: NextRequest) {
           sortOrder: p.sortOrder,
           isPublic: p.isPublic,
         };
-        if (p.id) await tx.project.update({ where: { id: p.id }, data });
-        else await tx.project.create({ data: { userId, ...data } });
+        if (p.id) {
+          await tx.project.update({ where: { id: p.id }, data });
+          keep.add(p.id);
+        } else {
+          const created = await tx.project.create({ data: { userId, ...data } });
+          keep.add(created.id);
+        }
       }
       await tx.project.deleteMany({ where: { userId, id: { notIn: [...keep] } } });
     });

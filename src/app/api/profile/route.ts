@@ -47,6 +47,11 @@ export async function PUT(req: NextRequest) {
       email: str(body?.email, 100),
       website: str(body?.website, 300),
       github: str(body?.github, 100),
+      researchDirection: str(body?.researchDirection, 200),
+      interests: str(body?.interests, 300),
+      skills: str(body?.skills, 300),
+      tags: str(body?.tags, 300),
+      motto: str(body?.motto, 300),
     };
     const profile = await prisma.profile.upsert({
       where: { userId },

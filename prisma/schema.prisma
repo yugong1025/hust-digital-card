@@ -43,6 +43,12 @@ model Profile {
   email     String?
   website   String?
   github    String?
+  // 学术 / 个性化（第三批 A）
+  researchDirection String? // 研究方向
+  interests         String? // 兴趣领域（逗号分隔）
+  skills            String? // 技能（逗号分隔）
+  tags              String? // 个人标签（逗号分隔）
+  motto             String? // 个人宣言
   updatedAt DateTime @default(now()) @updatedAt
 }
 
