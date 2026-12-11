@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { unlink } from "fs/promises";
 
 // QR Code 合法矩阵尺寸：版本 1..40 → 4v+17（21,25,29,...,177）
 const QR_SIZES = new Set(Array.from({ length: 40 }, (_, i) => 4 * (i + 1) + 17));
@@ -127,7 +128,30 @@ export async function updateCard(userId: string, input: CardUpdate) {
     data.qrMatrixStatus = "READY";
     data.qrMatrixVersion = version;
   }
-  return prisma.businessCard.update({ where: { userId }, data });
+  const updated = await prisma.businessCard.update({ where: { userId }, data });
+
+  // 原图替换/清除：清理旧 qr 文件（DB 引用 + 磁盘；unlink 失败记录，由孤儿清理脚本兜底）
+  if (data.qrImageUrl !== undefined && card.qrImageUrl && card.qrImageUrl !== updated.qrImageUrl) {
+    const old = await prisma.fileAsset.findFirst({
+      where: { userId, url: card.qrImageUrl, purpose: "qr" },
+    });
+    if (old) {
+      await prisma.fileAsset.delete({ where: { id: old.id } }).catch(() => {});
+      if (old.path) {
+        try {
+          await unlink(old.path);
+        } catch (e) {
+          console.error(
+            "[file-cleanup] unlink failed",
+            old.id,
+            old.path,
+            e instanceof Error ? e.message : e,
+          );
+        }
+      }
+    }
+  }
+  return updated;
 }
 
 export class ShowcaseConflictError extends Error {

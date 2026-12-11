@@ -600,16 +600,23 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
     setStatus("scanning");
     setError("");
     try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      if (!token) throw new Error("请先登录后再扫描");
       const res = await fetch("/api/scan", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageUrl: imageUrl.trim(), provider: "tripo" }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          imageUrl: imageUrl.trim(),
+          provider: "tripo",
+          idempotencyKey: crypto.randomUUID(),
+        }),
       });
       const data = await res.json();
-      if (!res.ok || !data.modelUrl) {
+      const modelUrl = data?.task?.modelUrl ?? data?.modelUrl;
+      if (!res.ok || !modelUrl) {
         throw new Error(data?.error || `扫描失败（HTTP ${res.status}）`);
       }
-      setModelUrl(data.modelUrl);
+      setModelUrl(modelUrl);
       setStatus("loading");
     } catch (e) {
       setStatus("error");
