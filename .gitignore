@@ -27,3 +27,4 @@ Thumbs.db
 _shots/
 *.db
 prisma/dev.db
+tsconfig.tsbuildinfo
