@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { teamData, type TeamMember } from "@/lib/team";
+import { teamData, timeline, projects, type TeamMember } from "@/lib/team";
 import ShareButton from "@/components/ShareButton";
 
 const AVATAR_COLORS = ["#2F6FED", "#E14B4B", "#2EA56B", "#C98B1F", "#7A5CD6"];
@@ -22,24 +22,111 @@ function Avatar({ name, id, size = 44 }: { name: string; id: string; size?: numb
   );
 }
 
+// 3D 翻转卡（CSS preserve-3d）：正面团队名+口号，背面展示馆入口
+function TeamFlipCard({
+  name,
+  slogan,
+  flipped,
+  onFlip,
+}: {
+  name: string;
+  slogan: string;
+  flipped: boolean;
+  onFlip: () => void;
+}) {
+  return (
+    <div className="cursor-pointer" style={{ perspective: "1400px" }} onClick={onFlip}>
+      <div
+        className="relative h-56 w-full transition-transform duration-700 sm:h-64"
+        style={{
+          transformStyle: "preserve-3d",
+          transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
+        }}
+      >
+        {/* 正面 */}
+        <div
+          className="absolute inset-0 flex flex-col justify-center rounded-2xl bg-gradient-to-br from-[#2F6FED] to-[#7A5CD6] p-8 shadow-xl shadow-black/30"
+          style={{ backfaceVisibility: "hidden" }}
+        >
+          <span className="text-xs font-semibold uppercase tracking-widest text-white/60">团队名片</span>
+          <h1 className="mt-2 text-4xl font-bold">{name}</h1>
+          <p className="mt-3 text-lg text-white/85">{slogan}</p>
+          <p className="mt-6 text-sm text-white/50">点击卡片翻转</p>
+        </div>
+        {/* 背面 */}
+        <div
+          className="absolute inset-0 flex flex-col justify-center rounded-2xl bg-gradient-to-br from-[#2EA56B] to-[#3E7A3A] p-8 shadow-xl shadow-black/30"
+          style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
+        >
+          <span className="text-xs font-semibold uppercase tracking-widest text-white/60">展示馆</span>
+          <h2 className="mt-2 text-2xl font-bold">走进展示馆</h2>
+          <p className="mt-3 text-white/85">团队时间线 · 获奖项目 · 成员墙</p>
+          <p className="mt-6 text-sm text-white/50">向下滚动查看详情</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TeamPage() {
   const [selected, setSelected] = useState<TeamMember | null>(null);
+  const [flipped, setFlipped] = useState(false);
   const { name, slogan, intro, leader, members } = teamData;
 
   return (
     <main className="min-h-screen bg-[#0B1B33] px-6 py-10 text-white">
       <div className="mx-auto max-w-3xl">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold">{name}</h1>
-            <p className="mt-1 text-sm text-[#FFC24A]">{slogan}</p>
-          </div>
+        <div className="mb-6 flex justify-end">
           <ShareButton label="分享团队" />
         </div>
-        <p className="mt-4 text-sm leading-relaxed text-white/70">{intro}</p>
+
+        {/* 3D 翻转卡 */}
+        <TeamFlipCard name={name} slogan={slogan} flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
+
+        <p className="mt-6 text-sm leading-relaxed text-white/70">{intro}</p>
+
+        {/* 团队时间线 */}
+        <section className="mt-10">
+          <h2 className="mb-4 text-lg font-semibold">团队时间线</h2>
+          <ol className="relative ml-2 border-l border-white/15 pl-5">
+            {timeline.map((t) => (
+              <li key={t.id} className="relative mb-6 last:mb-0">
+                <span className="absolute -left-[27px] top-1 h-3.5 w-3.5 rounded-full bg-[#FFC24A] ring-4 ring-[#0B1B33]" />
+                <div className="text-xs font-semibold text-[#FFC24A]">{t.date}</div>
+                <div className="mt-0.5 font-medium">{t.title}</div>
+                <p className="mt-1 text-sm text-white/60">{t.description}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* 获奖项目 */}
+        <section className="mt-10">
+          <h2 className="mb-4 text-lg font-semibold">获奖项目</h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {projects.map((p) => (
+              <div key={p.id} className="overflow-hidden rounded-xl bg-white/10">
+                <div className="flex h-28 items-center justify-center text-3xl font-bold text-white/70" style={{ background: p.gradient }}>
+                  {p.name.slice(0, 2)}
+                </div>
+                <div className="p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">{p.name}</span>
+                    {p.award && (
+                      <span className="shrink-0 rounded-full bg-[#FFC24A]/20 px-2 py-0.5 text-xs text-[#FFC24A]">
+                        {p.award}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-2 text-sm text-white/60">{p.description}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* 主理人（队长）联系方式 */}
-        <section className="mt-8 rounded-xl bg-white/10 p-5">
+        <section className="mt-10 rounded-xl bg-white/10 p-5">
           <h2 className="mb-3 text-sm font-semibold text-white/50">主理人</h2>
           <div className="flex items-center gap-4">
             <Avatar name={leader.name} id="leader" size={56} />
@@ -57,7 +144,7 @@ export default function TeamPage() {
         </section>
 
         {/* 成员墙 */}
-        <section className="mt-8">
+        <section className="mt-10">
           <h2 className="mb-3 text-sm font-semibold text-white/50">成员墙</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {members.map((m) => (
