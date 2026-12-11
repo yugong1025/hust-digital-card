@@ -12,6 +12,7 @@ import { Museum } from "./Museum";
 import { Pavilion } from "./Pavilion";
 import { Pond } from "./Pond";
 import { Vegetation, type QrGrid } from "./Vegetation";
+import { ForestLayer } from "./ForestLayer";
 import { createTerrainGeometry, terrainHeight, createIslandBaseGeometry } from "./terrain";
 
 const config = SEASONS[DEFAULT_SEASON];
@@ -199,6 +200,9 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
 
       {/* 右下角空地：草地 + 绒毛 + 灌木 + 二维码白花 */}
       <Vegetation flowerGrid={flowerGrid ?? null} />
+
+      {/* 森林生态元素：蕨类 + 灌木 + 散落石块 */}
+      <ForestLayer />
 
       {/* 落叶系统（低画质下关闭） */}
       {!lowQuality && (
