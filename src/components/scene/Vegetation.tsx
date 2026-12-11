@@ -169,7 +169,7 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     const pts: [number, number, boolean][] = [];
     for (let r = 0; r < n; r++) {
       for (let col = 0; col < n; col++) {
-        if (grid[r][col] === 1) {
+        if (grid[r][col] === 0) { // 浅色模块 → 白花（亮区）
           const cx = QR_REGION.cx - QR_REGION.size / 2 + col * cell + cell / 2;
           const cz = QR_REGION.cz - QR_REGION.size / 2 + r * cell + cell / 2;
           const finder = isFinder(r, col);
@@ -217,6 +217,62 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
   );
 }
 
+// 深色模块 → 深绿略高草（暗区，与白花形成黑白对比）
+function QrDarkGrass({ grid }: { grid: QrGrid | null }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const geom = useMemo(() => createBladeGeometry(), []);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const color = useMemo(() => new THREE.Color(), []);
+  const MAX = 8192;
+  const DARK_GREENS = ["#2E5A24", "#356028", "#28501E"];
+
+  const positions = useMemo(() => {
+    if (!grid || grid.length === 0) return [] as [number, number][];
+    const n = grid.length;
+    const cell = QR_REGION.size / n;
+    const rng = mulberry32(555);
+    const pts: [number, number][] = [];
+    for (let r = 0; r < n; r++) {
+      for (let col = 0; col < n; col++) {
+        if (grid[r][col] === 1) {
+          const cx = QR_REGION.cx - QR_REGION.size / 2 + col * cell + cell / 2;
+          const cz = QR_REGION.cz - QR_REGION.size / 2 + r * cell + cell / 2;
+          for (let k = 0; k < 6; k++) {
+            const jx = (rng() - 0.5) * cell * 0.7;
+            const jz = (rng() - 0.5) * cell * 0.7;
+            pts.push([cx + jx, cz + jz]);
+          }
+        }
+      }
+    }
+    return pts;
+  }, [grid]);
+
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const rng = mulberry32(666);
+    positions.forEach(([x, z], i) => {
+      dummy.position.set(x, terrainHeight(x, z), z);
+      dummy.rotation.set(0.18 + rng() * 0.2, rng() * Math.PI * 2, 0.18 + rng() * 0.2);
+      dummy.scale.setScalar(0.15 + rng() * 0.04); // 略高于基础草（0.10-0.14）
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+      color.set(DARK_GREENS[i % DARK_GREENS.length]);
+      m.setColorAt(i, color);
+    });
+    m.count = positions.length;
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [positions, dummy, color]);
+
+  return (
+    <instancedMesh ref={ref} args={[geom, undefined, MAX]} frustumCulled={false}>
+      <meshStandardMaterial color="#2E5A24" side={THREE.DoubleSide} roughness={0.85} />
+    </instancedMesh>
+  );
+}
+
 export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
   // 统一短草坪（加密到 50000 根，替代原来的 32000 短草 + 60000 细针草）
   const blades = useMemo(() => generateBlades(42, GROUND_REGION, 50000), []);
@@ -224,6 +280,7 @@ export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
   return (
     <group>
       <BladeLayer blades={blades} />
+      <QrDarkGrass grid={flowerGrid} />
       <Flowers grid={flowerGrid} />
     </group>
   );

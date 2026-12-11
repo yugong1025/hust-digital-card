@@ -38,9 +38,6 @@ export function terrainHeight(x: number, z: number): number {
   const bp = buildingPlatform(x, z);
   if (bp !== null) return bp;
 
-  // 二维码花田平台（右下角方形平板，白花拼码清晰 + 底板贴合）
-  if (x > 0 && x < 2.0 && z > -0.4 && z < 1.6) return 0.04;
-
   let h = 0;
 
   // 后方建筑高地：从前景 z=0.25 向后 z=-1.3 平滑升高到 +0.25

@@ -151,17 +151,17 @@ export function Pond({
       {/* 水面（浅蓝绿，反射） */}
       <mesh geometry={waterGeom} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
         <MeshReflectorMaterial
-          blur={[300, 80]}
+          blur={[0, 0]}
           resolution={1024}
-          mixBlur={0.8}
-          mixStrength={3}
-          roughness={0.25}
+          mixBlur={0.1}
+          mixStrength={1.6}
+          roughness={0.18}
           depthScale={1.2}
           minDepthThreshold={0.4}
           maxDepthThreshold={1.4}
           vertexColors
-          metalness={0.08}
-          mirror={0.78}
+          metalness={0.05}
+          mirror={0.72}
         />
       </mesh>
 
