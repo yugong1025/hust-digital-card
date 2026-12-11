@@ -55,13 +55,22 @@ export function GreenTree({
         <cylinderGeometry args={[0.035, 0.09, 0.56, 8]} />
         <meshStandardMaterial color="#5A4330" roughness={0.9} />
       </mesh>
-      {/* 侧枝 */}
-      <mesh castShadow position={[0.1, 0.42, 0.04]} rotation={[0, 0, -0.65]}>
-        <cylinderGeometry args={[0.016, 0.032, 0.36, 6]} />
+      {/* 一级分枝（多方向） */}
+      <mesh castShadow position={[0.11, 0.44, 0.04]} rotation={[0, 0, -0.65]}>
+        <cylinderGeometry args={[0.015, 0.03, 0.38, 6]} />
         <meshStandardMaterial color="#5A4330" roughness={0.9} />
       </mesh>
-      <mesh castShadow position={[-0.09, 0.4, -0.03]} rotation={[0, 0, 0.55]}>
-        <cylinderGeometry args={[0.016, 0.03, 0.34, 6]} />
+      <mesh castShadow position={[-0.1, 0.42, -0.03]} rotation={[0, 0, 0.55]}>
+        <cylinderGeometry args={[0.015, 0.028, 0.36, 6]} />
+        <meshStandardMaterial color="#5A4330" roughness={0.9} />
+      </mesh>
+      <mesh castShadow position={[0.01, 0.48, -0.11]} rotation={[0.45, 0, 0]}>
+        <cylinderGeometry args={[0.014, 0.026, 0.32, 6]} />
+        <meshStandardMaterial color="#5A4330" roughness={0.9} />
+      </mesh>
+      {/* 二级小枝 */}
+      <mesh castShadow position={[0.22, 0.58, 0.08]} rotation={[0, 0, -1.1]}>
+        <cylinderGeometry args={[0.007, 0.014, 0.16, 5]} />
         <meshStandardMaterial color="#5A4330" roughness={0.9} />
       </mesh>
       {/* 绿色叶冠 */}

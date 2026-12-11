@@ -56,13 +56,30 @@ export function GinkgoTree({
         <cylinderGeometry args={[0.04, 0.1, 0.6, 8]} />
         <meshStandardMaterial color="#6B4F35" roughness={0.9} />
       </mesh>
-      {/* 侧枝 */}
-      <mesh castShadow position={[0.12, 0.44, 0.05]} rotation={[0, 0, -0.7]}>
-        <cylinderGeometry args={[0.018, 0.036, 0.4, 6]} />
+      {/* 一级分枝（从主干顶部向外伸展，多方向） */}
+      <mesh castShadow position={[0.14, 0.46, 0.05]} rotation={[0, 0, -0.7]}>
+        <cylinderGeometry args={[0.016, 0.034, 0.42, 6]} />
         <meshStandardMaterial color="#6B4F35" roughness={0.9} />
       </mesh>
-      <mesh castShadow position={[-0.1, 0.42, -0.04]} rotation={[0, 0, 0.6]}>
-        <cylinderGeometry args={[0.018, 0.034, 0.38, 6]} />
+      <mesh castShadow position={[-0.12, 0.44, -0.04]} rotation={[0, 0, 0.62]}>
+        <cylinderGeometry args={[0.016, 0.032, 0.4, 6]} />
+        <meshStandardMaterial color="#6B4F35" roughness={0.9} />
+      </mesh>
+      <mesh castShadow position={[0.02, 0.5, -0.13]} rotation={[0.5, 0, 0]}>
+        <cylinderGeometry args={[0.015, 0.03, 0.36, 6]} />
+        <meshStandardMaterial color="#6B4F35" roughness={0.9} />
+      </mesh>
+      <mesh castShadow position={[-0.03, 0.51, 0.12]} rotation={[-0.4, 0, 0]}>
+        <cylinderGeometry args={[0.014, 0.028, 0.34, 6]} />
+        <meshStandardMaterial color="#6B4F35" roughness={0.9} />
+      </mesh>
+      {/* 二级小枝 */}
+      <mesh castShadow position={[0.26, 0.62, 0.1]} rotation={[0, 0, -1.2]}>
+        <cylinderGeometry args={[0.008, 0.016, 0.18, 5]} />
+        <meshStandardMaterial color="#6B4F35" roughness={0.9} />
+      </mesh>
+      <mesh castShadow position={[-0.22, 0.6, -0.08]} rotation={[0, 0, 1.0]}>
+        <cylinderGeometry args={[0.008, 0.015, 0.16, 5]} />
         <meshStandardMaterial color="#6B4F35" roughness={0.9} />
       </mesh>
       {/* 扇形叶冠 */}

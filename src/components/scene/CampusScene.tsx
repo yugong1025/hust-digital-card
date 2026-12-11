@@ -150,6 +150,8 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
       />
+      {/* 侧逆光：提亮建筑/树冠轮廓，增加空间纵深 */}
+      <directionalLight position={[3.5, 2.5, -4]} intensity={0.7} color="#BFD8FF" />
       <fog attach="fog" args={[config.fogColor, config.fogNear, config.fogFar]} />
 
       {/* 草坪底座（地势起伏） */}
