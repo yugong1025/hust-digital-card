@@ -27,7 +27,8 @@ import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
 import { useAuth } from "./AuthProvider";
 
 const config = SEASONS[DEFAULT_SEASON];
-const PEDESTAL_TOP = 0.87;
+// 扫描模型默认摆放高度（背面草坪上，原展示台已删除）
+const MODEL_REST_Y = 0.15;
 
 type ViewName = "front" | "leftFront" | "rightFront" | "side" | "top";
 const VIEWS: Record<ViewName, { pos: [number, number, number]; target: [number, number, number] }> = {
@@ -45,30 +46,10 @@ type TransformState = {
 };
 
 const DEFAULT_TRANSFORM: TransformState = {
-  position: [0, PEDESTAL_TOP, 0],
+  position: [0, MODEL_REST_Y, 0],
   rotation: [0, 0, 0],
   scale: 1,
 };
-
-// 展台底座（暖灰磨砂石材，环形分层）
-function Pedestal() {
-  return (
-    <group>
-      <mesh castShadow receiveShadow position={[0, 0.075, 0]}>
-        <cylinderGeometry args={[1.3, 1.4, 0.15, 48]} />
-        <meshStandardMaterial color="#9A938A" roughness={0.85} />
-      </mesh>
-      <mesh castShadow position={[0, 0.42, 0]}>
-        <cylinderGeometry args={[0.28, 0.38, 0.55, 48]} />
-        <meshStandardMaterial color="#8A837A" roughness={0.8} />
-      </mesh>
-      <mesh castShadow receiveShadow position={[0, 0.76, 0]}>
-        <cylinderGeometry args={[0.9, 1.0, 0.12, 48]} />
-        <meshStandardMaterial color="#A09A90" roughness={0.7} />
-      </mesh>
-    </group>
-  );
-}
 
 // 加载 GLB 并归一化（底部对齐原点、中心 x/z 归零、最大维度≈1.2）
 function Model({ url }: { url: string }) {
@@ -310,7 +291,6 @@ function Card({
       <CampusScene flowerGrid={flowerGrid} lowQuality={lowQuality} />
       <group position={[0, -0.3, 0]} rotation={[Math.PI, 0, 0]}>
         <BackGarden />
-        <Pedestal />
         <group ref={placementRef}>
           {modelUrl && (
             <Suspense fallback={null}>
