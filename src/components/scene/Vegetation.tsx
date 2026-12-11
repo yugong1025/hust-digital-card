@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { terrainHeight, inPond } from "./terrain";
 
@@ -360,24 +361,34 @@ function ScatteredFlowers() {
     return pts;
   }, []);
 
-  useLayoutEffect(() => {
+  const flowerData = useMemo(() => {
+    const rng = mulberry32(5678);
+    return positions.map(([x, z]) => ({
+      x,
+      z,
+      yaw: rng() * Math.PI * 2,
+      scale: 0.16 + rng() * 0.14,
+      phase: rng() * Math.PI * 2,
+    }));
+  }, [positions]);
+
+  useFrame((state) => {
     const p = petalRef.current;
     const c = centerRef.current;
     if (!p || !c) return;
-    const rng = mulberry32(5678);
-    positions.forEach(([x, z], i) => {
-      dummy.position.set(x, terrainHeight(x, z) + 0.11, z);
-      dummy.rotation.y = rng() * Math.PI * 2;
-      dummy.scale.setScalar(0.16 + rng() * 0.14); // 大小不一
+    const t = state.clock.elapsedTime;
+    flowerData.forEach((f, i) => {
+      const sway = Math.sin(t * 1.3 + f.phase) * 0.06; // 轻微风吹摇曳
+      dummy.position.set(f.x, terrainHeight(f.x, f.z) + 0.11, f.z);
+      dummy.rotation.set(sway, f.yaw, sway * 0.6);
+      dummy.scale.setScalar(f.scale);
       dummy.updateMatrix();
       p.setMatrixAt(i, dummy.matrix);
       c.setMatrixAt(i, dummy.matrix);
     });
-    p.count = positions.length;
-    c.count = positions.length;
     p.instanceMatrix.needsUpdate = true;
     c.instanceMatrix.needsUpdate = true;
-  }, [positions, dummy]);
+  });
 
   return (
     <group>
