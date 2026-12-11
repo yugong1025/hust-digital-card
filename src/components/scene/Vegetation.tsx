@@ -323,13 +323,6 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
 
   return (
     <group>
-      {/* 浅色底板（二维码静区 + 浅色模块背景，提高扫码对比） */}
-      {grid && grid.length > 0 && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[QR_REGION.cx, 0.01, QR_REGION.cz]} receiveShadow>
-          <planeGeometry args={[QR_REGION.size + 0.5, QR_REGION.size + 0.5]} />
-          <meshStandardMaterial color="#E8E4D8" roughness={0.9} />
-        </mesh>
-      )}
       <instancedMesh ref={stemRef} args={[stemGeom, undefined, MAX]} frustumCulled={false}>
         <meshStandardMaterial color="#5A7A34" roughness={0.85} />
       </instancedMesh>
