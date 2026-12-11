@@ -162,6 +162,8 @@ export function Pond({
           vertexColors
           metalness={0.05}
           mirror={0.72}
+          transparent
+          opacity={0.9}
         />
       </mesh>
 

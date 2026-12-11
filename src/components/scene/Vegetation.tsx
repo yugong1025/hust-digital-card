@@ -217,6 +217,79 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
   );
 }
 
+// 草丛中自然散落的小白花（非二维码，点缀）
+function ScatteredFlowers() {
+  const petalRef = useRef<THREE.InstancedMesh>(null);
+  const centerRef = useRef<THREE.InstancedMesh>(null);
+  const petalGeom = useMemo(() => {
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const cx = Math.cos(a) * 0.03;
+      const cy = Math.sin(a) * 0.03;
+      shape.moveTo(cx + 0.027, cy);
+      shape.absarc(cx, cy, 0.027, 0, Math.PI * 2, false);
+    }
+    const g = new THREE.ShapeGeometry(shape, 16);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, []);
+  const centerGeom = useMemo(() => {
+    const g = new THREE.CircleGeometry(0.015, 12);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, []);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const COUNT = 160;
+
+  const positions = useMemo(() => {
+    const rng = mulberry32(4321);
+    const pts: [number, number][] = [];
+    let guard = 0;
+    while (pts.length < COUNT && guard < 20000) {
+      guard++;
+      const x = -2.4 + rng() * 4.8;
+      const z = -1.6 + rng() * 3.2;
+      if (inPond(x, z)) continue;
+      if (x > -0.7 && x < 1.7 && z > -1.6 && z < -0.95) continue;
+      if (Math.hypot(x + 1.9, z + 1.15) < 1.05) continue;
+      if (x > 0 && x < 2.0 && z > -0.4 && z < 1.6) continue; // 避开二维码区域
+      pts.push([x, z]);
+    }
+    return pts;
+  }, []);
+
+  useLayoutEffect(() => {
+    const p = petalRef.current;
+    const c = centerRef.current;
+    if (!p || !c) return;
+    const rng = mulberry32(5678);
+    positions.forEach(([x, z], i) => {
+      dummy.position.set(x, terrainHeight(x, z) + 0.11, z);
+      dummy.rotation.y = rng() * Math.PI * 2;
+      dummy.scale.setScalar(0.16 + rng() * 0.14); // 大小不一
+      dummy.updateMatrix();
+      p.setMatrixAt(i, dummy.matrix);
+      c.setMatrixAt(i, dummy.matrix);
+    });
+    p.count = positions.length;
+    c.count = positions.length;
+    p.instanceMatrix.needsUpdate = true;
+    c.instanceMatrix.needsUpdate = true;
+  }, [positions, dummy]);
+
+  return (
+    <group>
+      <instancedMesh ref={petalRef} args={[petalGeom, undefined, COUNT]} frustumCulled={false}>
+        <meshStandardMaterial color="#FFFFFF" roughness={0.6} side={THREE.DoubleSide} />
+      </instancedMesh>
+      <instancedMesh ref={centerRef} args={[centerGeom, undefined, COUNT]} frustumCulled={false}>
+        <meshStandardMaterial color="#F2C14E" roughness={0.5} side={THREE.DoubleSide} />
+      </instancedMesh>
+    </group>
+  );
+}
+
 // 深色模块 → 深绿略高草（暗区，与白花形成黑白对比）
 function QrDarkGrass({ grid }: { grid: QrGrid | null }) {
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -280,6 +353,7 @@ export function Vegetation({ flowerGrid }: { flowerGrid: QrGrid | null }) {
   return (
     <group>
       <BladeLayer blades={blades} />
+      <ScatteredFlowers />
       <QrDarkGrass grid={flowerGrid} />
       <Flowers grid={flowerGrid} />
     </group>
