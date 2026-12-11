@@ -26,6 +26,7 @@ import type { QrGrid } from "./scene/Vegetation";
 import { createGinkgoLeafTexture } from "./scene/leafTexture";
 import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
 import { useAuth } from "./AuthProvider";
+import ShareButton from "./ShareButton";
 
 const config = SEASONS[DEFAULT_SEASON];
 const PEDESTAL_TOP = 0.87;
@@ -331,6 +332,10 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
   const [view, setView] = useState<ViewName>("front");
   const [mode, setMode] = useState<Mode>("orbit");
   const [transformMode, setTransformMode] = useState<TransformMode>("translate");
+  // 展示模式 / 编辑模式：编辑仅名片所有者可进入，且与展示互斥
+  const [editorMode, setEditorMode] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const isOwner = !targetUserId && loggedIn;
 
   // 分享场景：?user=<id> 拉取对方公开档案，正面显示对方姓名/学院
   const [targetProfile, setTargetProfile] = useState<{ name: string; college: string | null; major: string | null } | null>(null);
@@ -501,7 +506,19 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
     commit(transform, next);
   };
 
-  const editing = flipped && !!modelUrl && mode === "orbit";
+  const editing = editorMode && flipped && !!modelUrl && mode === "orbit";
+
+  const nickname = targetUserId
+    ? targetProfile
+      ? `华科学子 · ${targetProfile.name}${targetProfile.college ? ` · ${targetProfile.college}` : ""}`
+      : "华科学子 · …"
+    : loading
+      ? "华科学子 · …"
+      : !loggedIn
+        ? "华科学子 · 登录"
+        : profile?.name
+          ? `华科学子 · ${profile.name}${profile.college ? ` · ${profile.college}` : ""}`
+          : "华科学子 · 完善档案";
 
   return (
     <div className="relative h-full w-full">
@@ -551,117 +568,208 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
         </div>
       </div>
 
-      {/* 正面：昵称 + 视角切换 */}
-      {!flipped && (
-        <>
-          <div className="pointer-events-none absolute inset-0">
-            <div
-              onClick={() => router.push(targetUserId ? `/site?user=${targetUserId}` : loggedIn ? "/profile" : "/login")}
-              className="pointer-events-auto absolute left-6 top-6 cursor-pointer select-none whitespace-nowrap rounded-full bg-black/35 px-4 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-black/55"
+      {/* 顶部栏：昵称 + 分享/编辑（前后共用） */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-4 sm:p-5">
+        <div
+          onClick={() => router.push(targetUserId ? `/site?user=${targetUserId}` : loggedIn ? "/profile" : "/login")}
+          className="pointer-events-auto min-w-0 cursor-pointer select-none truncate rounded-full bg-black/35 px-4 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-black/55"
+        >
+          {nickname}
+        </div>
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+          <ShareButton shareTarget="site" />
+          {isOwner && (
+            <button
+              onClick={() => setEditorMode((v) => !v)}
+              className={`rounded-full px-4 py-2 text-sm font-medium shadow backdrop-blur transition ${
+                editorMode
+                  ? "bg-[#2F6FED] text-white hover:bg-[#1E5BD8]"
+                  : "bg-white/90 text-gray-700 hover:bg-white"
+              }`}
             >
-              {targetUserId
-                ? targetProfile
-                  ? `华科学子 · ${targetProfile.name}${targetProfile.college ? ` · ${targetProfile.college}` : ""}`
-                  : "华科学子 · …"
-                : loading
-                  ? "华科学子 · …"
-                  : !loggedIn
-                    ? "华科学子 · 登录"
-                    : profile?.name
-                      ? `华科学子 · ${profile.name}${profile.college ? ` · ${profile.college}` : ""}`
-                      : "华科学子 · 完善档案"}
-            </div>
-          </div>
-          <div className="absolute bottom-4 right-4 flex rounded-full bg-white/90 p-1 shadow-lg backdrop-blur sm:bottom-5 sm:right-5">
-            {(
-              [
-                ["front", "正面"],
-                ["leftFront", "左前"],
-                ["rightFront", "右前"],
-                ["side", "侧面"],
-                ["top", "俯视"],
-              ] as [ViewName, string][]
-            ).map(([name, label]) => (
+              {editorMode ? "完成编辑" : "编辑"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 编辑模式提示 */}
+      {editorMode && (
+        <div className="absolute left-1/2 top-28 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#2F6FED] px-4 py-1.5 text-xs font-medium text-white shadow">
+          {flipped ? "编辑展示台 · 调整后点「完成编辑」" : "编辑模式 · 仅你可见"}
+        </div>
+      )}
+
+      {/* 正面 · 编辑模式：更换二维码（展示模式不显示） */}
+      {!flipped && editorMode && (
+        <div className="absolute right-5 top-1/2 z-20 flex -translate-y-1/2 flex-col items-end gap-2">
+          <input
+            ref={qrFileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleQrFile(f);
+              e.target.value = "";
+            }}
+          />
+          <button
+            onClick={() => qrFileRef.current?.click()}
+            className="flex items-center gap-1.5 rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 16v-4" />
+              <path d="M12 8h.01" />
+              <path d="M21 12a9 9 0 1 1-9-9" />
+              <path d="M16 3v4" />
+              <path d="M16 3h4" />
+            </svg>
+            导入微信二维码
+          </button>
+          {flowerGrid && (
+            <button
+              onClick={() => {
+                setFlowerGrid(null);
+                setQrError("");
+              }}
+              className="rounded-full bg-white/70 px-4 py-2 text-xs text-gray-500 transition hover:bg-white"
+            >
+              清除白花
+            </button>
+          )}
+          {qrError && (
+            <p className="max-w-[180px] rounded bg-red-500/80 px-2 py-1 text-right text-[11px] leading-tight text-white">
+              {qrError}
+            </p>
+          )}
+          <p className="hidden max-w-[160px] rounded bg-black/40 px-2 py-1 text-right text-[11px] leading-tight text-white/80 sm:block">
+            俯视视角下，白花拼成你的微信二维码
+          </p>
+        </div>
+      )}
+
+      {/* 底部：设置（左）· 正面/背面/复位（中）· 背面入口（右） */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end justify-between gap-2 p-4 sm:p-5">
+        <div className="pointer-events-auto relative">
+          <button
+            onClick={() => setSettingsOpen((o) => !o)}
+            className="rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
+          >
+            设置
+          </button>
+          {settingsOpen && (
+            <div className="absolute bottom-12 left-0 w-52 rounded-xl bg-white p-3 shadow-xl">
+              <div className="mb-2 text-[11px] font-semibold text-gray-400">视角</div>
+              <div className="mb-3 grid grid-cols-2 gap-1">
+                {(
+                  [
+                    ["front", "正面"],
+                    ["leftFront", "左前"],
+                    ["rightFront", "右前"],
+                    ["side", "侧面"],
+                    ["top", "俯视"],
+                  ] as [ViewName, string][]
+                ).map(([name, label]) => (
+                  <button
+                    key={name}
+                    onClick={() => {
+                      setView(name);
+                      setSettingsOpen(false);
+                    }}
+                    className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                      view === name ? "bg-[#2F6FED] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <button
-                key={name}
-                onClick={() => setView(name)}
-                className={`rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3.5 sm:py-2 sm:text-sm ${
-                  view === name
-                    ? "bg-[#2F6FED] text-white shadow"
-                    : "text-gray-600 hover:bg-black/5 hover:text-gray-900"
+                onClick={() => setLowQuality((q) => !q)}
+                className={`w-full rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                  lowQuality ? "bg-[#2F6FED] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                 }`}
               >
-                {label}
+                {lowQuality ? "低画质：开" : "低画质：关"}
               </button>
-            ))}
-          </div>
+            </div>
+          )}
+        </div>
 
-          {/* 低画质开关 */}
+        <div className="pointer-events-auto flex rounded-full bg-white/90 p-1 shadow-lg backdrop-blur">
           <button
-            onClick={() => setLowQuality((q) => !q)}
-            className={`absolute bottom-4 left-4 z-10 rounded-full px-3 py-1.5 text-xs font-medium shadow backdrop-blur transition sm:bottom-5 sm:left-5 ${
-              lowQuality
-                ? "bg-[#2F6FED] text-white"
-                : "bg-white/90 text-gray-600 hover:bg-white"
+            onClick={() => {
+              setFlipped(false);
+              setView("front");
+            }}
+            className={`rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3.5 sm:py-2 sm:text-sm ${
+              !flipped ? "bg-[#2F6FED] text-white shadow" : "text-gray-600 hover:bg-black/5 hover:text-gray-900"
             }`}
           >
-            {lowQuality ? "低画质 ✓" : "低画质"}
+            正面
           </button>
+          <button
+            onClick={() => setFlipped(true)}
+            className={`rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3.5 sm:py-2 sm:text-sm ${
+              flipped ? "bg-[#2F6FED] text-white shadow" : "text-gray-600 hover:bg-black/5 hover:text-gray-900"
+            }`}
+          >
+            背面
+          </button>
+          <button
+            onClick={() => setView("front")}
+            className="rounded-full px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-black/5 hover:text-gray-900 sm:px-3.5 sm:py-2 sm:text-sm"
+          >
+            复位
+          </button>
+        </div>
 
-          {/* 右侧侧边栏：导入微信二维码 */}
-          <div className="absolute right-5 top-1/2 z-10 flex -translate-y-1/2 flex-col items-end gap-2">
-            <input
-              ref={qrFileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) handleQrFile(f);
-                e.target.value = "";
-              }}
-            />
-            <button
-              onClick={() => qrFileRef.current?.click()}
-              className="flex items-center gap-1.5 rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 16v-4" />
-                <path d="M12 8h.01" />
-                <path d="M21 12a9 9 0 1 1-9-9" />
-                <path d="M16 3v4" />
-                <path d="M16 3h4" />
-              </svg>
-              导入微信二维码
-            </button>
-            {flowerGrid && (
+        <div className="pointer-events-auto flex flex-col items-end gap-2 sm:flex-row sm:items-center">
+          {flipped && !editorMode && (
+            <>
               <button
                 onClick={() => {
-                  setFlowerGrid(null);
-                  setQrError("");
+                  if (mode === "walk") {
+                    setMode("orbit");
+                  } else {
+                    setMode("walk");
+                    plRef.current?.lock();
+                  }
                 }}
-                className="rounded-full bg-white/70 px-4 py-2 text-xs text-gray-500 transition hover:bg-white"
+                className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-emerald-700"
               >
-                清除白花
+                {mode === "walk" ? "退出漫游" : "进入漫游"}
               </button>
-            )}
-            {qrError && (
-              <p className="max-w-[180px] rounded bg-red-500/80 px-2 py-1 text-right text-[11px] leading-tight text-white">
-                {qrError}
-              </p>
-            )}
-            <p className="hidden max-w-[160px] rounded bg-black/40 px-2 py-1 text-right text-[11px] leading-tight text-white/80 sm:block">
-              俯视视角下，白花拼成你的微信二维码
-            </p>
-          </div>
-        </>
+              <Link
+                href="/team"
+                className="rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
+              >
+                团队名片
+              </Link>
+              <button
+                onClick={() => router.push(targetUserId ? `/site?user=${targetUserId}` : profile?.userId ? `/site?user=${profile.userId}` : "/site")}
+                className="rounded-full bg-white/90 px-4 py-2 text-sm font-medium text-gray-700 shadow backdrop-blur transition hover:bg-white"
+              >
+                进入个人详细网站
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* 展示模式提示 */}
+      {!editorMode && (
+        <div className="pointer-events-none absolute bottom-20 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-full bg-black/40 px-3 py-1 text-[11px] text-white/80 sm:block">
+          {flipped ? "拖拽旋转展示台 · 进入漫游可第一人称参观" : "拖拽旋转 · 点击卡片翻转"}
+        </div>
       )}
 
       {/* 背面：扫描 + 精确摆放 + 漫游 */}
-      {flipped && (
+      {flipped && editorMode && (
         <>
           {/* 扫描栏 */}
-          <div className="absolute left-1/2 top-4 flex w-[min(94vw,620px)] -translate-x-1/2 items-center gap-2">
+          <div className="absolute left-1/2 top-16 flex w-[min(94vw,620px)] -translate-x-1/2 items-center gap-2">
             <input
               value={imageUrl}
               onChange={(e) => setImageUrl(e.target.value)}
@@ -718,17 +826,17 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
           </div>
 
           {status === "scanning" && (
-            <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
+            <div className="absolute left-1/2 top-40 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
               扫描中（约 40 秒），请稍候…
             </div>
           )}
           {status === "loading" && (
-            <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
+            <div className="absolute left-1/2 top-40 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
               模型下载中…
             </div>
           )}
           {status === "error" && (
-            <div className="absolute left-1/2 top-16 w-[min(94vw,620px)] -translate-x-1/2 rounded-xl bg-red-50 px-4 py-2 text-sm text-red-600">
+            <div className="absolute left-1/2 top-40 w-[min(94vw,620px)] -translate-x-1/2 rounded-xl bg-red-50 px-4 py-2 text-sm text-red-600">
               {error}
             </div>
           )}
