@@ -20,6 +20,7 @@ import type { Group } from "three";
 import { useRouter } from "next/navigation";
 import jsQR from "jsqr";
 import { CampusScene } from "./scene/CampusScene";
+import { BackGarden } from "./scene/BackGarden";
 import type { QrGrid } from "./scene/Vegetation";
 import { createGinkgoLeafTexture } from "./scene/leafTexture";
 import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
@@ -49,21 +50,21 @@ const DEFAULT_TRANSFORM: TransformState = {
   scale: 1,
 };
 
-// 展台底座
+// 展台底座（暖灰磨砂石材，环形分层）
 function Pedestal() {
   return (
     <group>
       <mesh castShadow receiveShadow position={[0, 0.075, 0]}>
         <cylinderGeometry args={[1.3, 1.4, 0.15, 48]} />
-        <meshStandardMaterial color="#8A8F98" roughness={0.6} />
+        <meshStandardMaterial color="#9A938A" roughness={0.85} />
       </mesh>
       <mesh castShadow position={[0, 0.42, 0]}>
         <cylinderGeometry args={[0.28, 0.38, 0.55, 48]} />
-        <meshStandardMaterial color="#7A7F88" roughness={0.55} />
+        <meshStandardMaterial color="#8A837A" roughness={0.8} />
       </mesh>
       <mesh castShadow receiveShadow position={[0, 0.76, 0]}>
         <cylinderGeometry args={[0.9, 1.0, 0.12, 48]} />
-        <meshStandardMaterial color="#9A9FA8" roughness={0.5} />
+        <meshStandardMaterial color="#A09A90" roughness={0.7} />
       </mesh>
     </group>
   );
@@ -308,10 +309,7 @@ function Card({
     >
       <CampusScene flowerGrid={flowerGrid} lowQuality={lowQuality} />
       <group position={[0, -0.3, 0]} rotation={[Math.PI, 0, 0]}>
-        <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[5, 3.4]} />
-          <meshStandardMaterial color="#E9F0FE" roughness={0.9} />
-        </mesh>
+        <BackGarden />
         <Pedestal />
         <group ref={placementRef}>
           {modelUrl && (
