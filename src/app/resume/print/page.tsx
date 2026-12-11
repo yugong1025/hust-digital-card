@@ -10,6 +10,7 @@ import {
   type Section,
 } from "@/lib/resume";
 import PrintButton from "./PrintButton";
+import SiteNav from "@/components/SiteNav";
 
 // GET /resume/print?token=<JWT>
 // 打印优化 HTML：按判型结果排版，浏览器 Ctrl+P / 按钮存 PDF；
@@ -92,11 +93,12 @@ export default async function ResumePrintPage({
 
   return (
     <div className="resume-sheet">
+      <SiteNav />
       <style>{`
           @page { size: A4; margin: 16mm; }
           * { box-sizing: border-box; }
           body { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; color: #111; margin: 0; font-size: 12px; line-height: 1.55; }
-          .resume-sheet { padding: 24px; max-width: 210mm; margin: 0 auto; background: #fff; }
+          .resume-sheet { padding: 24px; max-width: 210mm; margin: 56px auto 0; background: #fff; }
           h1 { font-size: 24px; margin: 0 0 4px; }
           h2 { font-size: 14px; border-bottom: 1.5px solid #1a7f37; padding-bottom: 3px; margin: 18px 0 8px; }
           p { margin: 4px 0; }
@@ -110,7 +112,7 @@ export default async function ResumePrintPage({
           .badge { background: #f0fff4; border: 1px solid #1a7f37; border-radius: 6px; padding: 8px 10px; margin: 10px 0; font-size: 11px; }
           .badge ul { margin: 4px 0 0; padding-left: 16px; }
           @media print {
-            .resume-sheet { padding: 0; max-width: none; }
+            .resume-sheet { padding: 0; max-width: none; margin: 0; }
             .no-print { display: none !important; }
           }
         `}</style>
@@ -140,7 +142,8 @@ export default async function ResumePrintPage({
 
 function Notice({ text }: { text: string }) {
   return (
-    <div style={{ fontFamily: "sans-serif", padding: 24 }}>
+    <div style={{ fontFamily: "sans-serif", padding: "72px 24px 24px" }}>
+      <SiteNav />
       <p>{text}</p>
     </div>
   );

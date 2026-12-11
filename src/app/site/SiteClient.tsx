@@ -148,7 +148,7 @@ export function SiteClient({ targetUserId }: { targetUserId: string | null }) {
         : SECTION_LABELS[key];
 
   return (
-    <main className="min-h-screen bg-[#0B1B33] px-6 py-10 text-white">
+    <main className="min-h-screen bg-[#0B1B33] px-6 pt-20 pb-10 text-white">
       <div className="mx-auto max-w-3xl">
         {/* 头部：姓名 + 学院/专业 + 一句话介绍 + 编辑入口（仅本人） */}
         <header className="rounded-2xl bg-white/10 p-6">
@@ -159,22 +159,30 @@ export function SiteClient({ targetUserId }: { targetUserId: string | null }) {
                 {[profile.college, profile.major].filter(Boolean).join(" · ") || "华科学子"}
               </p>
             </div>
-            {isOwner && (
-              <div className="flex shrink-0 gap-2">
-                <Link
-                  href="/profile"
-                  className="rounded-full border border-white/20 px-4 py-2 text-sm text-white/80 transition hover:bg-white/10"
-                >
-                  编辑资料
-                </Link>
-                <Link
-                  href="/resume/edit"
-                  className="rounded-full bg-[#2F6FED] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1E5BD8]"
-                >
-                  编辑简历
-                </Link>
-              </div>
-            )}
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {isOwner && (
+                <>
+                  <Link
+                    href="/profile"
+                    className="rounded-full border border-white/20 px-4 py-2 text-sm text-white/80 transition hover:bg-white/10"
+                  >
+                    编辑资料
+                  </Link>
+                  <Link
+                    href="/resume/edit"
+                    className="rounded-full bg-[#2F6FED] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1E5BD8]"
+                  >
+                    编辑简历
+                  </Link>
+                </>
+              )}
+              <Link
+                href="/resume3d"
+                className="rounded-full border border-white/20 px-4 py-2 text-sm text-white/80 transition hover:bg-white/10"
+              >
+                查看 3D 简历
+              </Link>
+            </div>
           </div>
           {profile.intro && <p className="mt-4 text-sm leading-relaxed text-white/70">{profile.intro}</p>}
         </header>

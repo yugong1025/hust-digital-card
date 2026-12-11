@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import SiteNav from "@/components/SiteNav";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -62,7 +63,8 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#0B1B33] px-6 py-10 text-white">
+    <main className="min-h-screen bg-[#0B1B33] px-6 pt-20 pb-10 text-white">
+      <SiteNav />
       <div className="mx-auto max-w-lg">
         <div className="flex items-center justify-between">
           <Link href="/" className="text-sm text-white/50 transition hover:text-white/80">

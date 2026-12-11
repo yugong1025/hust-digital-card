@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { getToken } from "@/lib/authClient";
 import type { Experience, Education, Project } from "@/lib/resume";
+import SiteNav from "@/components/SiteNav";
 
 const inputCls =
   "rounded-lg bg-black/30 px-3 py-2 text-sm text-white outline-none placeholder:text-white/40 focus:ring-2 focus:ring-[#2F6FED]";
@@ -144,7 +145,8 @@ export default function ResumeEditPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#0B1B33] px-6 py-10 text-white">
+    <main className="min-h-screen bg-[#0B1B33] px-6 pt-20 pb-10 text-white">
+      <SiteNav />
       <div className="mx-auto max-w-2xl">
         {/* 顶栏 */}
         <div className="flex items-center justify-between">

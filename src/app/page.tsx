@@ -2,6 +2,7 @@ import Link from "next/link";
 import FlipCard from "@/components/FlipCard";
 import ShareButton from "@/components/ShareButton";
 import FadingHint from "@/components/FadingHint";
+import UserMenu from "@/components/UserMenu";
 
 // /?user=<id>：访客扫码打开 → 3D 名片正面显示对方姓名/学院
 export default async function Home({
@@ -28,6 +29,7 @@ export default async function Home({
           团队
         </Link>
         <ShareButton shareTarget="site" />
+        <UserMenu />
       </div>
     </main>
   );

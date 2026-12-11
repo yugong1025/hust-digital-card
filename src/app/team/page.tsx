@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { teamData, timeline, projects, type TeamMember } from "@/lib/team";
 import ShareButton from "@/components/ShareButton";
+import SiteNav from "@/components/SiteNav";
 
 const AVATAR_COLORS = ["#2F6FED", "#E14B4B", "#2EA56B", "#C98B1F", "#7A5CD6"];
 
@@ -74,7 +75,8 @@ export default function TeamPage() {
   const { name, slogan, intro, leader, members } = teamData;
 
   return (
-    <main className="min-h-screen bg-[#0B1B33] px-6 py-10 text-white">
+    <main className="min-h-screen bg-[#0B1B33] px-6 pt-20 pb-10 text-white">
+      <SiteNav />
       <div className="mx-auto max-w-3xl">
         <div className="mb-6 flex justify-end">
           <ShareButton label="分享团队" />

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import SiteNav from "@/components/SiteNav";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -59,6 +60,7 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#0B1B33] px-6 text-white">
+      <SiteNav />
       <div className="w-full max-w-sm">
         <Link href="/" className="mb-6 inline-block text-sm text-white/50 transition hover:text-white/80">
           ← 返回名片

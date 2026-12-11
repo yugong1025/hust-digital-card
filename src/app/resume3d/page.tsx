@@ -9,6 +9,7 @@ import { mockResume } from "@/lib/mockResume";
 import { RESUME_TYPE_LABELS, type ResumeInput, type ResumeClassification } from "@/lib/resume";
 import { getToken } from "@/lib/authClient";
 import ShareButton from "@/components/ShareButton";
+import SiteNav from "@/components/SiteNav";
 
 type SectionKey = "experiences" | "education" | "skills" | "projects";
 
@@ -186,6 +187,7 @@ export default function Resume3DPage() {
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#0B1B33]">
+      <SiteNav />
       <Canvas camera={{ position: [0, 1.4, 6.6], fov: 45 }}>
         <color attach="background" args={["#0B1B33"]} />
         <ambientLight intensity={0.7} />
