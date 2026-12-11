@@ -61,7 +61,7 @@ const GRASS = [
 ];
 
 // 水面波光：小白点随机闪烁（useFrame 动画，低画质关闭）
-function Sparkles({ rx, ry, count = 56 }: { rx: number; ry: number; count?: number }) {
+function Sparkles({ rx, ry, count = 36 }: { rx: number; ry: number; count?: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const geom = useMemo(() => {
@@ -79,7 +79,7 @@ function Sparkles({ rx, ry, count = 56 }: { rx: number; ry: number; count?: numb
         z: Math.sin(a) * ry * r * 0.75,
         phase: Math.random() * Math.PI * 2,
         speed: 0.8 + Math.random() * 2.2,
-        size: 0.012 + Math.random() * 0.022,
+        size: 0.006 + Math.random() * 0.014,
       });
     }
     return pts;
@@ -162,8 +162,6 @@ export function Pond({
           vertexColors
           metalness={0.05}
           mirror={0.72}
-          transparent
-          opacity={0.9}
         />
       </mesh>
 

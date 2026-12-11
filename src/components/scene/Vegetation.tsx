@@ -297,7 +297,7 @@ function QrDarkGrass({ grid }: { grid: QrGrid | null }) {
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const color = useMemo(() => new THREE.Color(), []);
   const MAX = 8192;
-  const DARK_GREENS = ["#2E5A24", "#356028", "#28501E"];
+  const DARK_GREENS = ["#3E6B2E", "#457334", "#386028"]; // 中等深绿（非染黑）
 
   const positions = useMemo(() => {
     if (!grid || grid.length === 0) return [] as [number, number][];
@@ -310,9 +310,9 @@ function QrDarkGrass({ grid }: { grid: QrGrid | null }) {
         if (grid[r][col] === 1) {
           const cx = QR_REGION.cx - QR_REGION.size / 2 + col * cell + cell / 2;
           const cz = QR_REGION.cz - QR_REGION.size / 2 + r * cell + cell / 2;
-          for (let k = 0; k < 6; k++) {
-            const jx = (rng() - 0.5) * cell * 0.7;
-            const jz = (rng() - 0.5) * cell * 0.7;
+          for (let k = 0; k < 8; k++) { // 更高密度（密度对比，非颜色染深）
+            const jx = (rng() - 0.5) * cell * 0.72;
+            const jz = (rng() - 0.5) * cell * 0.72;
             pts.push([cx + jx, cz + jz]);
           }
         }
