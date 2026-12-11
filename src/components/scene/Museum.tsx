@@ -1,6 +1,7 @@
 "use client";
 
 import * as THREE from "three";
+import { useTexture } from "@react-three/drei";
 
 const steel = "#B03A2E";
 
@@ -46,6 +47,7 @@ function LatticeColumn({ x, side }: { x: number; side: 1 | -1 }) {
 export function Museum({ position }: { position: [number, number, number] }) {
   const brick = "#8C3B2E";
   const cols = [0.32, 0.55, 0.78, 1.01, 1.24];
+  const emblem = useTexture("/hust_emblem.png");
 
   return (
     <group position={position}>
@@ -88,14 +90,10 @@ export function Museum({ position }: { position: [number, number, number] }) {
         <Beam2D from={[-0.17, 0.4]} to={[0.17, 0.4]} thickness={0.022} />
         <Beam2D from={[-0.17, 0.7]} to={[0.17, 0.7]} thickness={0.022} />
 
-        {/* 校徽（贴于拱顶、随建筑，不悬浮） */}
-        <mesh position={[0, 1.14, 0.02]}>
-          <circleGeometry args={[0.13, 28]} />
-          <meshStandardMaterial color="#1E4FD8" roughness={0.35} />
-        </mesh>
-        <mesh position={[0, 1.14, 0.03]}>
-          <circleGeometry args={[0.09, 28]} />
-          <meshStandardMaterial color="#F5F5F0" roughness={0.3} />
+        {/* 校徽（真实校徽纹理，保持原比例 330:250，替换原蓝色圈圈） */}
+        <mesh position={[0, 1.14, 0.025]}>
+          <planeGeometry args={[0.26, 0.197]} />
+          <meshStandardMaterial map={emblem} transparent roughness={0.4} />
         </mesh>
 
         {/* 竖排校名（贴于门柱内侧） */}
