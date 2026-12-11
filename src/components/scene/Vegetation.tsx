@@ -37,13 +37,11 @@ function createBladeGeometry(): THREE.BufferGeometry {
   return new THREE.ShapeGeometry(s, 6);
 }
 
-// 避让区（池塘、校史馆、亭子、二维码花田）
+// 避让区（池塘、校史馆、亭子）
 function avoid(x: number, z: number): boolean {
   if (inPond(x, z)) return true;
   if (x > -0.7 && x < 1.7 && z > -1.6 && z < -0.95) return true;
   if (Math.hypot(x + 1.9, z + 1.15) < 1.05) return true;
-  // 二维码花田（右下角方形平台，无草，白花在深色底板上清晰）
-  if (x > 0 && x < 2.0 && z > -0.4 && z < 1.6) return true;
   return false;
 }
 
@@ -134,7 +132,7 @@ function BladeLayer({ blades }: { blades: Blade[] }) {
   );
 }
 
-// 白花（二维码矩阵决定位置）
+// 白花簇（二维码矩阵决定位置：每个深色模块一簇 3-5 朵小花，定位角更密）
 function Flowers({ grid }: { grid: QrGrid | null }) {
   const petalRef = useRef<THREE.InstancedMesh>(null);
   const centerRef = useRef<THREE.InstancedMesh>(null);
@@ -157,12 +155,13 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     return g;
   }, []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  const MAX = 64 * 64;
+  const MAX = 8192;
 
   const positions = useMemo(() => {
     if (!grid || grid.length === 0) return [] as [number, number, boolean][];
     const n = grid.length;
     const cell = QR_REGION.size / n;
+    const rng = mulberry32(777); // 固定种子，花簇位置稳定
     const isFinder = (r: number, c: number) => {
       const inBlock = (r0: number, c0: number) => r >= r0 && r < r0 + 7 && c >= c0 && c < c0 + 7;
       return inBlock(0, 0) || inBlock(0, n - 7) || inBlock(n - 7, 0);
@@ -171,11 +170,15 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     for (let r = 0; r < n; r++) {
       for (let col = 0; col < n; col++) {
         if (grid[r][col] === 1) {
-          pts.push([
-            QR_REGION.cx - QR_REGION.size / 2 + col * cell + cell / 2,
-            QR_REGION.cz - QR_REGION.size / 2 + r * cell + cell / 2,
-            isFinder(r, col),
-          ]);
+          const cx = QR_REGION.cx - QR_REGION.size / 2 + col * cell + cell / 2;
+          const cz = QR_REGION.cz - QR_REGION.size / 2 + r * cell + cell / 2;
+          const finder = isFinder(r, col);
+          const count = finder ? 5 : 3; // 定位角更密
+          for (let k = 0; k < count; k++) {
+            const jx = (rng() - 0.5) * cell * 0.75;
+            const jz = (rng() - 0.5) * cell * 0.75;
+            pts.push([cx + jx, cz + jz, finder]);
+          }
         }
       }
     }
@@ -186,11 +189,12 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
     const p = petalRef.current;
     const c = centerRef.current;
     if (!p || !c) return;
+    const rng = mulberry32(999);
     positions.forEach(([x, z, finder], i) => {
-      dummy.position.set(x, terrainHeight(x, z) + 0.02, z);
-      dummy.rotation.y = Math.random() * Math.PI * 2;
-      const base = 0.42 + Math.random() * 0.2;
-      dummy.scale.setScalar(finder ? base * 1.2 : base); // 定位角加密/放大强调
+      dummy.position.set(x, terrainHeight(x, z) + 0.12, z); // 花在草高附近
+      dummy.rotation.y = rng() * Math.PI * 2;
+      const s = (finder ? 0.3 : 0.24) + rng() * 0.1; // 小花簇
+      dummy.scale.setScalar(s);
       dummy.updateMatrix();
       p.setMatrixAt(i, dummy.matrix);
       c.setMatrixAt(i, dummy.matrix);
@@ -203,13 +207,6 @@ function Flowers({ grid }: { grid: QrGrid | null }) {
 
   return (
     <group>
-      {/* 深绿色草坪衬底（白花在其上清晰，非黑是深绿） */}
-      {grid && grid.length > 0 && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[QR_REGION.cx, 0.045, QR_REGION.cz]} receiveShadow>
-          <planeGeometry args={[QR_REGION.size, QR_REGION.size]} />
-          <meshStandardMaterial color="#245224" roughness={0.9} />
-        </mesh>
-      )}
       <instancedMesh ref={petalRef} args={[petalGeom, undefined, MAX]} frustumCulled={false}>
         <meshStandardMaterial color="#FFFFFF" roughness={0.6} side={THREE.DoubleSide} />
       </instancedMesh>

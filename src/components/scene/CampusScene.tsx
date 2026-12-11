@@ -175,7 +175,7 @@ export function CampusScene({ flowerGrid, lowQuality = false }: { flowerGrid?: Q
       </mesh>
 
       {/* 池塘（左前方，独立自然池塘，随地形下沉） */}
-      <Pond position={[-1.2, terrainHeight(-1.2, 0.4), 0.4]} rx={0.85} ry={0.52} leafTexture={leafTexture} />
+      <Pond position={[-1.2, terrainHeight(-1.2, 0.4), 0.4]} rx={0.85} ry={0.52} leafTexture={leafTexture} lowQuality={lowQuality} />
 
       {/* 亭子（左后方，独立陆地，随地形抬升） */}
       <Pavilion position={[-1.9, terrainHeight(-1.9, -1.15), -1.15]} />

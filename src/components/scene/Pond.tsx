@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import { MeshReflectorMaterial } from "@react-three/drei";
 import * as THREE from "three";
 
@@ -59,16 +60,65 @@ const GRASS = [
   { a: 1.42 * Math.PI, r: 1.12, s: 0.5 },
 ];
 
+// 水面波光：小白点随机闪烁（useFrame 动画，低画质关闭）
+function Sparkles({ rx, ry, count = 56 }: { rx: number; ry: number; count?: number }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const geom = useMemo(() => {
+    const g = new THREE.CircleGeometry(1, 8);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, []);
+  const data = useMemo(() => {
+    const pts: { x: number; z: number; phase: number; speed: number; size: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random());
+      pts.push({
+        x: Math.cos(a) * rx * r * 0.75,
+        z: Math.sin(a) * ry * r * 0.75,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.8 + Math.random() * 2.2,
+        size: 0.012 + Math.random() * 0.022,
+      });
+    }
+    return pts;
+  }, [rx, ry, count]);
+
+  useFrame((state) => {
+    const m = ref.current;
+    if (!m) return;
+    const t = state.clock.elapsedTime;
+    data.forEach((p, i) => {
+      const tw = Math.sin(t * p.speed + p.phase);
+      const s = tw > 0.1 ? p.size * (0.4 + tw * 0.6) : p.size * 0.15;
+      dummy.position.set(p.x, 0.045, p.z);
+      dummy.scale.set(s, s, 1);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh ref={ref} args={[geom, undefined, count]} frustumCulled={false}>
+      <meshBasicMaterial color="#FFFFFF" transparent opacity={0.85} side={THREE.DoubleSide} depthWrite={false} />
+    </instancedMesh>
+  );
+}
+
 export function Pond({
   position,
   rx = 0.85,
   ry = 0.52,
   leafTexture,
+  lowQuality = false,
 }: {
   position: [number, number, number];
   rx?: number;
   ry?: number;
   leafTexture: THREE.Texture;
+  lowQuality?: boolean;
 }) {
   const shape = useMemo(() => createPondShape(rx, ry), [rx, ry]);
   const waterGeom = useMemo(() => {
@@ -114,6 +164,9 @@ export function Pond({
           mirror={0.78}
         />
       </mesh>
+
+      {/* 波光粼粼（低画质关闭） */}
+      {!lowQuality && <Sparkles rx={rx} ry={ry} />}
 
       {/* 岸边景观石（大/中/小三级，自然分布） */}
       {ROCKS.map((rock, i) => {
