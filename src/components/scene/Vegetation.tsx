@@ -51,13 +51,11 @@ function createThinBladeGeometry(): THREE.BufferGeometry {
   return new THREE.ShapeGeometry(s, 6);
 }
 
-// 避让区（池塘、校史馆、亭子、二维码花田）
+// 避让区（池塘、校史馆、亭子）
 function avoid(x: number, z: number): boolean {
   if (inPond(x, z)) return true;
   if (x > -0.7 && x < 1.7 && z > -1.6 && z < -0.95) return true;
   if (Math.hypot(x + 1.9, z + 1.15) < 1.05) return true;
-  // 二维码花田（普通草避让，白花/深绿模块独立生成，避免遮挡码）
-  if (x > 0 && x < 2.0 && z > -0.4 && z < 1.6) return true;
   return false;
 }
 

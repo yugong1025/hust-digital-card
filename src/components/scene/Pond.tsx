@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import { MeshReflectorMaterial } from "@react-three/drei";
 import * as THREE from "three";
 
@@ -58,6 +59,76 @@ const GRASS = [
   { a: 0.98 * Math.PI, r: 1.15, s: 0.55 },
   { a: 1.42 * Math.PI, r: 1.12, s: 0.5 },
 ];
+
+// 水面波光：闪烁亮点粒子（Additive 混合，随时间明暗起伏，低画质关闭）
+function WaterSparkle({ rx, ry, lowQuality }: { rx: number; ry: number; lowQuality: boolean }) {
+  const material = useRef<THREE.ShaderMaterial>(null);
+  const count = lowQuality ? 0 : 72;
+
+  const geom = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    if (count === 0) return g;
+    const positions = new Float32Array(count * 3);
+    const phases = new Float32Array(count);
+    const sizes = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * 0.82; // 椭圆内均匀分布
+      positions[i * 3] = Math.cos(a) * rx * r;
+      positions[i * 3 + 1] = 0.05; // 水面略上方
+      positions[i * 3 + 2] = Math.sin(a) * ry * r;
+      phases[i] = Math.random() * Math.PI * 2;
+      sizes[i] = 2.0 + Math.random() * 3.5;
+    }
+    g.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    g.setAttribute("aPhase", new THREE.BufferAttribute(phases, 1));
+    g.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+    return g;
+  }, [count, rx, ry]);
+
+  useFrame((state) => {
+    if (material.current) {
+      material.current.uniforms.uTime.value = state.clock.elapsedTime;
+    }
+  });
+
+  if (count === 0) return null;
+
+  return (
+    <points geometry={geom} frustumCulled={false}>
+      <shaderMaterial
+        ref={material}
+        transparent
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+        uniforms={{ uTime: { value: 0 } }}
+        vertexShader={`
+          attribute float aPhase;
+          attribute float aSize;
+          uniform float uTime;
+          varying float vAlpha;
+          void main() {
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            gl_PointSize = aSize;
+            gl_Position = projectionMatrix * mv;
+            float t = sin(uTime * 1.6 + aPhase);
+            vAlpha = 0.25 + 0.75 * (0.5 + 0.5 * t);
+          }
+        `}
+        fragmentShader={`
+          varying float vAlpha;
+          void main() {
+            vec2 c = gl_PointCoord - 0.5;
+            float d = length(c);
+            if (d > 0.5) discard;
+            float a = smoothstep(0.5, 0.05, d);
+            gl_FragColor = vec4(1.0, 1.0, 0.92, a * vAlpha);
+          }
+        `}
+      />
+    </points>
+  );
+}
 
 export function Pond({
   position,
@@ -118,6 +189,7 @@ export function Pond({
       </mesh>
 
       {/* 波光粼粼（低画质关闭） */}
+      <WaterSparkle rx={rx} ry={ry} lowQuality={lowQuality} />
 
       {/* 岸边景观石（大/中/小三级，自然分布） */}
       {ROCKS.map((rock, i) => {
