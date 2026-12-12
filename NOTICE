@@ -1,0 +1,13 @@
+华科数字身份名片（HUST Digital Identity Card）
+
+Copyright (c) 2026 [版权主体待项目负责人确认]
+
+本产品包含来自 three.js 官方示例的 3D 模型（MIT License）：
+- public/models/Flamingo.glb
+- public/models/Horse.glb
+- public/models/Parrot.glb
+来源：https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf
+许可：MIT（详见 three.js 仓库 LICENSE）
+
+3D 校园场景（亭子/校史馆/花田/树木/山体）、界面、文档与其余素材均为本项目作者原创。
+Apache-2.0 仅覆盖本项目原创代码与文档，不改变上述第三方素材的原有许可。

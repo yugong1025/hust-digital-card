@@ -84,3 +84,43 @@ src/
 - 框架：Vitest（`tests/`，19 个文件 / 138 例）；
 - 覆盖：鉴权与隐私白名单、上传与文件权限、扫描任务/故障注入/并发/清理、展品编辑纯逻辑、GLTF 缩放、渲染大数据量降级、undo/redo 引擎、站点公开展品投影等；
 - 运行：`npm test`。
+
+## 11. API 路由与核心接口
+
+| 路由 | 方法 | 作用 | 关键校验 |
+|---|---|---|---|
+| `/api/auth/register`、`/api/auth/login` | POST | 注册 / 登录，返回 JWT | 邮箱唯一、密码 scrypt 哈希 |
+| `/api/card` | GET / PUT | 名片主题、二维码原图与矩阵 | 所有者、`qrMatrixVersion` 递增 |
+| `/api/profile`、`/api/projects`、`/api/resume` | GET / PUT | 档案 / 项目 / 简历 | 所有者 |
+| `/api/visibility` | PUT | 字段级公开/私密 | 白名单字段键 |
+| `/api/showcase` | GET / PUT | 读取/保存展品（`version` 乐观锁） | 所有者、归属、409 冲突 |
+| `/api/site?userId=` | GET | 访客公开档案 + 公开展品 | 字段白名单、`isPublic:true`、学号永不返回 |
+| `/api/upload`、`/api/files/:id` | POST / GET / DELETE | 私有文件存储、鉴权读取、删除 | 归属、`isPublic`、魔数与大小 |
+| `/api/scan`、`/api/scan/retry`、`/api/scan/cancel` | POST / GET | 扫描任务（后端就绪，前端未开放） | 归属、幂等、额度 |
+| `/api/showcase/scan-import` | POST | 扫描结果 → 私有模型 → 展品 | 归属、DNS/IP、10MB、GLB、幂等、8 件上限 |
+
+## 12. 端到端调用关系（两条主链路）
+
+**所有者编辑并保存**
+
+```
+用户拖动/属性面板
+  → useShowcaseEditor.update() → commit（undoHistory 入栈）
+  → 3D 场景即时更新（TransformControls）
+  → 点击「保存」→ editor.save()
+  → PUT /api/showcase { version, items }
+  → 服务端校验归属/数量/字段 → 事务写 ShowcaseItem
+  → 返回新 version；冲突 409 时前端提示重载
+  → 刷新：GET /api/showcase → editor.load() → 场景重建
+```
+
+**访客浏览**
+
+```
+分享链接 /site?user=<id> 或 /?user=<id>
+  → GET /api/site?userId=
+  → 白名单投影（profile + projects + showcaseItems[isPublic]）
+  → 3D 页面：targetItems = siteItemsToViews(showcaseItems)
+  → ShowcaseItems → ShowcaseItemModel(useGLTF/computeFitScale)
+  → 只读渲染，无编辑入口
+```

@@ -45,8 +45,16 @@
 
 ## 环境要求
 
-- Node.js ≥ 20
+- Node.js ≥ 20（开发实测 20.x）
 - npm ≥ 10
+- 操作系统：Windows / macOS / Linux 均可（SQLite 单文件数据库）
+
+## 项目克隆
+
+```bash
+git clone <仓库地址>
+cd <仓库目录>
+```
 
 ## 环境配置
 
@@ -87,6 +95,15 @@ npm test           # 全量测试（138 例）
 npm run lint       # ESLint
 ```
 
+**生产运行方式**
+
+```bash
+npm run build      # 生产构建（输出 .next）
+npm run start      # 以生产模式启动，默认 http://localhost:3000
+```
+
+访问地址：开发与生产模式均为 `http://localhost:3000`（端口被占用时可用 `PORT=3001 npm run dev` 覆盖）。
+
 ## 数据库初始化
 
 - 首次运行：`npx prisma migrate deploy`（迁移位于 `prisma/migrations/`，共 6 个，空库可完整建表）；
@@ -122,3 +139,22 @@ npm run lint       # ESLint
 4. 展品仅支持**模型地址**添加，暂无本地 GLB 文件上传入口。
 5. 数据库为 SQLite，适合单机演示；生产部署需替换为 PostgreSQL。
 6. 公开展品若引用私有文件（`/api/files/:id`），匿名访问会 401（示例数据均使用 `/models/*` 公共模型）。
+
+## 常见启动问题
+
+| 现象 | 原因与解决 |
+|---|---|
+| `JWT_SECRET not set` | 未配置 `.env`；执行 `cp .env.local.example .env.local` 并设置 `JWT_SECRET` |
+| Prisma `no such table` / 表不存在 | 未执行迁移；运行 `npx prisma migrate deploy` |
+| 端口 3000 被占用 | `PORT=3001 npm run dev`（生产：`PORT=3001 npm run start`） |
+| 登录后刷新掉线 | 浏览器禁用了 localStorage / 跨域访问；请使用 `localhost` 直接访问 |
+| 模型不显示 | 展品需为有效 GLB 地址（公网可访问）；控制台会给出单件加载错误 |
+| 构建失败提示 ESLint | 使用 `npm run build`（Next 15 默认跳过构建期 ESLint 阻塞）与 `npm run lint` 分开执行 |
+
+## License
+
+本项目以 **Apache License 2.0** 开源，完整协议见仓库根目录 [`LICENSE`](./LICENSE)。
+
+- 第三方素材（three.js 示例模型 Flamingo/Horse/Parrot 等）遵循其原有许可，详见 [`NOTICE`](./NOTICE)；
+- Apache-2.0 仅覆盖本项目原创代码与文档，不改变第三方素材的许可；
+- 版权主体：待项目负责人确认。
