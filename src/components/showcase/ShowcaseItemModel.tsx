@@ -16,6 +16,12 @@ export const SHOWCASE_LAYOUT = {
   groundY: 0.87, // 底座顶面高度（展品底部接触面）
 } as const;
 
+// 目标尺寸 clamp 到 [minTarget, maxTarget] 后按真实最大边求缩放（保持比例）
+export function computeFitScale(maxDim: number, target: number): number {
+  const desired = Math.min(SHOWCASE_LAYOUT.maxTarget, Math.max(SHOWCASE_LAYOUT.minTarget, target));
+  return desired / (maxDim || 1);
+}
+
 // 单模型加载：克隆 useGLTF 缓存场景（共享几何/材质，不改缓存本身），
 // 独立变换由外层 group 负责；组件卸载不 dispose 缓存资源。
 function ModelInstance({ url, target }: { url: string; target: number }) {
@@ -34,7 +40,7 @@ function ModelInstance({ url, target }: { url: string; target: number }) {
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z) || 1;
-    const s = Math.min(SHOWCASE_LAYOUT.maxTarget, Math.max(SHOWCASE_LAYOUT.minTarget, target / maxDim));
+    const s = computeFitScale(maxDim, target);
     // 底部对齐 y=0、x/z 居中，保持原始比例
     return {
       pos: [-center.x * s, -box.min.y * s, -center.z * s] as [number, number, number],
@@ -44,6 +50,7 @@ function ModelInstance({ url, target }: { url: string; target: number }) {
   // 克隆实例的几何/材质与 useGLTF 缓存共享，禁止 R3F 卸载时 dispose（保护共享缓存）
   return <primitive object={inst} position={fit.pos} scale={fit.scale} dispose={null} />;
 }
+
 
 function LoadingPlaceholder() {
   return (
