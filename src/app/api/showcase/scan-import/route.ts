@@ -178,7 +178,7 @@ export async function POST(req: NextRequest) {
         break;
       } catch (e) {
         const code = (e as { code?: string }).code;
-        if ((code === "P2034" || code === "SQLITE_BUSY" || code === "P2002") && attempt < 3) {
+        if ((code === "P2034" || code === "SQLITE_BUSY" || code === "P2002" || code === "P2028") && attempt < 4) {
           await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
           continue;
         }
