@@ -9,7 +9,17 @@ type ProjectOption = { id: string; title: string };
 const inputCls =
   "w-full rounded border border-white/10 bg-white/5 px-2 py-1 text-xs text-white outline-none placeholder:text-white/25 focus:border-[#2F6FED]";
 
-export function ShowcaseEditor({ editor, open }: { editor: ShowcaseEditorState; open: boolean }) {
+export function ShowcaseEditor({
+  editor,
+  open,
+  transformMode,
+  onTransformMode,
+}: {
+  editor: ShowcaseEditorState;
+  open: boolean;
+  transformMode: "translate" | "rotate" | "scale";
+  onTransformMode: (m: "translate" | "rotate" | "scale") => void;
+}) {
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [newUrl, setNewUrl] = useState("");
   const [notice, setNotice] = useState("");
@@ -50,6 +60,19 @@ export function ShowcaseEditor({ editor, open }: { editor: ShowcaseEditorState; 
     <div className="pointer-events-auto fixed right-4 top-20 bottom-4 z-40 flex w-80 max-w-[94vw] flex-col gap-2 overflow-y-auto rounded-2xl bg-[#0F2342]/95 p-3 text-white shadow-2xl backdrop-blur max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:h-[58vh] max-sm:w-full max-sm:rounded-b-none">
       {/* 工具栏 */}
       <div className="flex items-center gap-1">
+        <div className="flex gap-1">
+          {(["translate", "rotate", "scale"] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => onTransformMode(m)}
+              className={`rounded px-2 py-1 text-xs ${
+                transformMode === m ? "bg-[#2F6FED] text-white" : "bg-white/10"
+              }`}
+            >
+              {m === "translate" ? "移动" : m === "rotate" ? "旋转" : "缩放"}
+            </button>
+          ))}
+        </div>
         <button
           onClick={editor.undo}
           disabled={!editor.canUndo}

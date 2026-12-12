@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -25,10 +24,11 @@ import { createGinkgoLeafTexture } from "./scene/leafTexture";
 import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
 import { useAuth } from "./AuthProvider";
 import type { ShowcaseItemView } from "./showcase/ShowcaseItems";
+import { useShowcaseEditor } from "@/hooks/useShowcaseEditor";
+import { ShowcaseEditor } from "./showcase/ShowcaseEditor";
 import ShareButton from "./ShareButton";
 
 const config = SEASONS[DEFAULT_SEASON];
-const PEDESTAL_TOP = 0.87;
 
 type ViewName = "front" | "leftFront" | "rightFront" | "side" | "top";
 const VIEWS: Record<ViewName, { pos: [number, number, number]; target: [number, number, number] }> = {
@@ -37,18 +37,6 @@ const VIEWS: Record<ViewName, { pos: [number, number, number]; target: [number, 
   rightFront: { pos: [4.6, 2.4, 3.1], target: [0, 0.4, 0] },
   side: { pos: [6, 1.4, 0.4], target: [0, 0.2, 0] },
   top: { pos: [1.0, 5.2, 1.15], target: [1.0, 0, 0.6] },
-};
-
-type TransformState = {
-  position: [number, number, number];
-  rotation: [number, number, number]; // 弧度
-  scale: number; // 均匀缩放
-};
-
-const DEFAULT_TRANSFORM: TransformState = {
-  position: [0, PEDESTAL_TOP, 0],
-  rotation: [0, 0, 0],
-  scale: 1,
 };
 
 // 展台底座（暖灰磨砂石材，环形分层）
@@ -258,6 +246,8 @@ function Card({
   flipped,
   onFlip,
   items,
+  selectedId,
+  onSelect,
   placementRef,
   flowerGrid,
   lowQuality,
@@ -265,6 +255,8 @@ function Card({
   flipped: boolean;
   onFlip: () => void;
   items: ShowcaseItemView[];
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
   placementRef: React.RefObject<Group | null>;
   flowerGrid: QrGrid | null;
   lowQuality: boolean;
@@ -292,7 +284,7 @@ function Card({
     >
       <CampusScene flowerGrid={flowerGrid} lowQuality={lowQuality} />
       <group position={[0, -0.3, 0]} rotation={[Math.PI, 0, 0]}>
-        <BackGarden items={items} placementRef={placementRef} />
+        <BackGarden items={items} selectedId={selectedId} onSelect={onSelect} placementRef={placementRef} />
         <Pedestal />
       </group>
     </group>
@@ -334,28 +326,21 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
   }, [targetUserId]);
 
   const [imageUrl, setImageUrl] = useState("");
-  const [showcaseItems, setShowcaseItems] = useState<ShowcaseItemView[]>([]);
+  const editor = useShowcaseEditor();
+  const loadShowcase = editor.load;
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
   const [lowQuality, setLowQuality] = useState(false);
   const [ready, setReady] = useState(false);
 
-  const [transform, setTransform] = useState<TransformState>(DEFAULT_TRANSFORM);
-  const [undoStack, setUndoStack] = useState<TransformState[]>([]);
-  const [redoStack, setRedoStack] = useState<TransformState[]>([]);
-
   const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null);
   const plRef = useRef<React.ElementRef<typeof PointerLockControls>>(null);
   const placementRef = useRef<Group | null>(null);
-  const dragStart = useRef<TransformState>(DEFAULT_TRANSFORM);
   const [walkLeafTexture, setWalkLeafTexture] = useState<THREE.Texture | null>(null);
   const [flowerGrid, setFlowerGrid] = useState<QrGrid | null>(null);
   const [qrError, setQrError] = useState("");
   const [qrVersion, setQrVersion] = useState(0);
   const [qrStatus, setQrStatus] = useState<"idle" | "extracting" | "uploading" | "ready" | "failed">("idle");
-  const [showcaseVersion, setShowcaseVersion] = useState(0);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [saveError, setSaveError] = useState("");
   const qrFileRef = useRef<HTMLInputElement>(null);
 
   async function handleQrFile(file: File) {
@@ -426,45 +411,6 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
     }
   }
 
-  async function saveLayout() {
-    if (!isOwner) return;
-    setSaveStatus("saving");
-    setSaveError("");
-    try {
-      const token = localStorage.getItem("token") ?? "";
-      const items = showcaseItems.map((it, i) => ({
-        id: it.id.startsWith("local-") ? undefined : it.id,
-        title: it.title ?? null,
-        category: it.category ?? null,
-        description: it.description ?? null,
-        modelUrl: it.modelUrl,
-        pos: i === 0 ? transform.position : it.pos,
-        rot: i === 0 ? transform.rotation : it.rot,
-        scale: i === 0 ? transform.scale : it.scale,
-        sortOrder: i,
-        isPublic: it.isPublic === true,
-        projectId: it.projectId ?? null,
-      }));
-      const r = await fetch("/api/showcase", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ version: showcaseVersion, items }),
-      });
-      const d = await r.json();
-      if (r.status === 409) {
-        setSaveStatus("error");
-        setSaveError(`布局已被其他设备修改（最新 v${d.currentVersion}），请刷新后重试`);
-        return;
-      }
-      if (!r.ok) throw new Error(d?.error ?? "保存失败");
-      setShowcaseVersion(d.version);
-      setSaveStatus("saved");
-    } catch (e) {
-      setSaveStatus("error");
-      setSaveError(e instanceof Error ? e.message : "保存失败");
-    }
-  }
-
   // 客户端懒创建落叶纹理（SSR 无 document）
   useEffect(() => {
     setWalkLeafTexture(createGinkgoLeafTexture("#E8B52A"));
@@ -491,7 +437,6 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
         }
         setQrVersion(d.card?.qrMatrixVersion ?? 0);
         if (d.showcase) {
-          setShowcaseVersion(d.showcase.version ?? 0);
           const items: ShowcaseItemView[] = (d.showcase.items ?? []).map((it: Record<string, unknown>) => ({
             id: String(it.id),
             modelUrl: typeof it.modelUrl === "string" ? it.modelUrl : null,
@@ -501,15 +446,12 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
             title: typeof it.title === "string" ? it.title : null,
             category: typeof it.category === "string" ? it.category : null,
             description: typeof it.description === "string" ? it.description : null,
+            imageUrl: typeof it.imageUrl === "string" ? it.imageUrl : null,
             isPublic: it.isPublic === true,
             projectId: typeof it.projectId === "string" ? it.projectId : null,
           }));
-          setShowcaseItems(items);
-          const first = items[0];
-          if (first?.modelUrl) {
-            setTransform({ position: first.pos, rotation: first.rot, scale: first.scale });
-            setStatus("done");
-          }
+          loadShowcase(items, d.showcase.version ?? 0);
+          if (items.some((it) => !!it.modelUrl)) setStatus("done");
         }
       } catch {
         /* 加载失败：保留本地状态，不误报成功 */
@@ -518,7 +460,7 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
     return () => {
       cancelled = true;
     };
-  }, [isOwner]);
+  }, [isOwner, loadShowcase]);
 
   // 视角切换
   useEffect(() => {
@@ -530,15 +472,6 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
     c.update();
   }, [view]);
 
-  // 数值/撤销 更新 → 写回 group
-  useEffect(() => {
-    const g = placementRef.current;
-    if (!g) return;
-    g.position.set(transform.position[0], transform.position[1], transform.position[2]);
-    g.rotation.set(transform.rotation[0], transform.rotation[1], transform.rotation[2]);
-    g.scale.setScalar(transform.scale);
-  }, [transform]);
-
   // Esc 退出漫游
   useEffect(() => {
     const onChange = () => {
@@ -547,45 +480,6 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
     document.addEventListener("pointerlockchange", onChange);
     return () => document.removeEventListener("pointerlockchange", onChange);
   }, []);
-
-  const readTransform = useCallback((): TransformState => {
-    const g = placementRef.current;
-    if (!g) return DEFAULT_TRANSFORM;
-    return {
-      position: [g.position.x, g.position.y, g.position.z].map((v) =>
-        Math.round(v * 1000) / 1000,
-      ) as [number, number, number],
-      rotation: [g.rotation.x, g.rotation.y, g.rotation.z].map((v) =>
-        Math.round(v * 1000) / 1000,
-      ) as [number, number, number],
-      scale: Math.round(g.scale.x * 1000) / 1000,
-    };
-  }, []);
-
-  const commit = useCallback(
-    (prev: TransformState, next: TransformState) => {
-      setUndoStack((s) => [...s, prev]);
-      setRedoStack([]);
-      setTransform(next);
-    },
-    [],
-  );
-
-  const undo = useCallback(() => {
-    if (undoStack.length === 0) return;
-    const prev = undoStack[undoStack.length - 1];
-    setUndoStack(undoStack.slice(0, -1));
-    setRedoStack([...redoStack, transform]);
-    setTransform(prev);
-  }, [undoStack, redoStack, transform]);
-
-  const redo = useCallback(() => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1];
-    setRedoStack(redoStack.slice(0, -1));
-    setUndoStack([...undoStack, transform]);
-    setTransform(next);
-  }, [undoStack, redoStack, transform]);
 
   async function handleScan() {
     if (!imageUrl.trim() || status === "scanning") return;
@@ -608,43 +502,14 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
       if (!res.ok || !modelUrl) {
         throw new Error(data?.error || `扫描失败（HTTP ${res.status}）`);
       }
-      setShowcaseItems((prev) => {
-        const base: ShowcaseItemView[] =
-          prev.length > 0
-            ? prev
-            : [
-                {
-                  id: `local-${Date.now()}`,
-                  modelUrl: null,
-                  pos: [0, 0, 0],
-                  rot: [0, 0, 0],
-                  scale: 1,
-                  isPublic: false,
-                  projectId: null,
-                },
-              ];
-        return base.map((it, i) => (i === 0 ? { ...it, modelUrl } : it));
-      });
-      setStatus("loading");
+      editor.add(modelUrl);
     } catch (e) {
       setStatus("error");
       setError(e instanceof Error ? e.message : "扫描失败");
     }
   }
 
-  const setField = (field: "position" | "rotation" | "scale", i: number, v: number) => {
-    const next: TransformState = { ...transform };
-    if (field === "scale") {
-      next.scale = v;
-    } else {
-      const arr = [...(transform[field] as number[])] as [number, number, number];
-      arr[i] = v;
-      (next as unknown as Record<string, unknown>)[field] = arr;
-    }
-    commit(transform, next);
-  };
-
-  const editing = editorMode && flipped && !!showcaseItems[0]?.modelUrl && mode === "orbit";
+  const editing = editorMode && flipped && !!editor.selectedId && mode === "orbit";
 
   const nickname = targetUserId
     ? targetProfile
@@ -667,7 +532,16 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
         onCreated={() => setReady(true)}
       >
         <color attach="background" args={[config.skyColor]} />
-        <Card flipped={flipped} onFlip={() => setFlipped((f) => !f)} items={showcaseItems} placementRef={placementRef} flowerGrid={flowerGrid} lowQuality={lowQuality} />
+        <Card
+          flipped={flipped}
+          onFlip={() => setFlipped((f) => !f)}
+          items={editor.items}
+          selectedId={editor.selectedId}
+          onSelect={editor.select}
+          placementRef={placementRef}
+          flowerGrid={flowerGrid}
+          lowQuality={lowQuality}
+        />
 
         {editing && (
           <TransformControls
@@ -675,11 +549,17 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
             mode={transformMode}
             size={0.7}
             onMouseDown={() => {
-              dragStart.current = readTransform();
               if (controlsRef.current) controlsRef.current.enabled = false;
             }}
             onMouseUp={() => {
-              commit(dragStart.current, readTransform());
+              const g = placementRef.current;
+              if (g && editor.selectedId) {
+                editor.update(editor.selectedId, {
+                  pos: [g.position.x, g.position.y, g.position.z],
+                  rot: [g.rotation.x, g.rotation.y, g.rotation.z],
+                  scale: g.scale.x,
+                });
+              }
               if (controlsRef.current) controlsRef.current.enabled = true;
             }}
           />
@@ -998,81 +878,6 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
             </div>
           )}
 
-          {/* 精确摆放面板 */}
-          {editing && (
-            <div className="absolute right-4 top-1/2 w-56 -translate-y-1/2 rounded-xl bg-white/95 p-3 shadow-lg">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-semibold text-gray-800">精确摆放</span>
-                <div className="flex gap-1">
-                  <button
-                    onClick={undo}
-                    disabled={undoStack.length === 0}
-                    className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-700 disabled:opacity-40"
-                  >
-                    撤销
-                  </button>
-                  <button
-                    onClick={redo}
-                    disabled={redoStack.length === 0}
-                    className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-700 disabled:opacity-40"
-                  >
-                    重做
-                  </button>
-                </div>
-              </div>
-
-              <div className="mb-2 flex gap-1">
-                {(
-                  [
-                    ["translate", "移动"],
-                    ["rotate", "旋转"],
-                    ["scale", "缩放"],
-                  ] as [TransformMode, string][]
-                ).map(([m, label]) => (
-                  <button
-                    key={m}
-                    onClick={() => setTransformMode(m)}
-                    className={`flex-1 rounded px-1 py-1 text-xs ${
-                      transformMode === m ? "bg-[#2F6FED] text-white" : "bg-gray-100 text-gray-600"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <NumRow label="位置 X" value={transform.position[0]} onChange={(v) => setField("position", 0, v)} />
-              <NumRow label="位置 Y" value={transform.position[1]} onChange={(v) => setField("position", 1, v)} />
-              <NumRow label="位置 Z" value={transform.position[2]} onChange={(v) => setField("position", 2, v)} />
-              <NumRow label="旋转 X°" value={transform.rotation[0]} onChange={(v) => setField("rotation", 0, v)} deg />
-              <NumRow label="旋转 Y°" value={transform.rotation[1]} onChange={(v) => setField("rotation", 1, v)} deg />
-              <NumRow label="旋转 Z°" value={transform.rotation[2]} onChange={(v) => setField("rotation", 2, v)} deg />
-              <NumRow label="缩放" value={transform.scale} onChange={(v) => setField("scale", 0, v)} />
-
-              <p className="mt-2 text-[11px] text-gray-400">拖动模型或输入数值；Enter 提交</p>
-            </div>
-          )}
-
-          {editing && (
-            <div className="absolute bottom-24 right-4 z-20 flex flex-col items-end gap-1">
-              <button
-                onClick={saveLayout}
-                disabled={saveStatus === "saving"}
-                className="rounded-full bg-[#2F6FED] px-5 py-2 text-sm font-semibold text-white shadow transition hover:bg-[#1E5BD8] disabled:opacity-60"
-              >
-                {saveStatus === "saving" ? "保存中…" : "保存布局"}
-              </button>
-              {saveStatus === "saved" && (
-                <span className="rounded bg-emerald-600/90 px-2 py-1 text-[11px] text-white">已保存</span>
-              )}
-              {saveStatus === "error" && (
-                <span className="max-w-[240px] rounded bg-red-500/90 px-2 py-1 text-right text-[11px] text-white">
-                  {saveError}
-                </span>
-              )}
-            </div>
-          )}
-
           {status === "done" && mode === "orbit" && (
             <div className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-4 py-2 text-xs text-white">
               拖拽旋转视角 · 选中模型可拖动摆放
@@ -1085,36 +890,14 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
           )}
         </>
       )}
+
+      <ShowcaseEditor
+        editor={editor}
+        open={editorMode && flipped}
+        transformMode={transformMode}
+        onTransformMode={setTransformMode}
+      />
     </div>
   );
 }
 
-function NumRow({
-  label,
-  value,
-  onChange,
-  deg = false,
-}: {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-  deg?: boolean;
-}) {
-  const display = deg ? (value * 180) / Math.PI : value;
-  return (
-    <label className="mb-1 flex items-center gap-2 text-xs text-gray-600">
-      <span className="w-14 shrink-0">{label}</span>
-      <input
-        type="number"
-        step={deg ? 1 : 0.05}
-        value={Number(display.toFixed(2))}
-        onChange={(e) => {
-          const v = parseFloat(e.target.value);
-          if (Number.isNaN(v)) return;
-          onChange(deg ? (v * Math.PI) / 180 : v);
-        }}
-        className="min-w-0 flex-1 rounded border border-gray-200 px-2 py-1 text-right text-gray-800 outline-none focus:border-[#2F6FED]"
-      />
-    </label>
-  );
-}

@@ -3,6 +3,7 @@
 import { Component, Suspense, useMemo, type ReactNode } from "react";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
+import { SkeletonUtils } from "three-stdlib";
 
 // 展品展示尺度（集中配置，不散落在组件中）
 export const SHOWCASE_LAYOUT = {
@@ -12,13 +13,21 @@ export const SHOWCASE_LAYOUT = {
   minTarget: 0.4,
   maxTarget: 1.6,
   minSpacing: 0.55, // 展品中心最小间距
+  groundY: 0.87, // 底座顶面高度（展品底部接触面）
 } as const;
 
 // 单模型加载：克隆 useGLTF 缓存场景（共享几何/材质，不改缓存本身），
 // 独立变换由外层 group 负责；组件卸载不 dispose 缓存资源。
 function ModelInstance({ url, target }: { url: string; target: number }) {
   const { scene } = useGLTF(url);
-  const inst = useMemo(() => scene.clone(true), [scene]);
+  const inst = useMemo(() => {
+    const clone = SkeletonUtils.clone(scene);
+    // 骨骼模型包围球可能异常，禁用视锥剔除避免被误剔除
+    clone.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).frustumCulled = false;
+    });
+    return clone;
+  }, [scene]);
   const fit = useMemo(() => {
     const box = new THREE.Box3().setFromObject(inst);
     if (box.isEmpty()) return { pos: [0, 0, 0] as [number, number, number], scale: 1 };

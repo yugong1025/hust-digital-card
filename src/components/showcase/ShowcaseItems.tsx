@@ -51,7 +51,7 @@ export function ShowcaseItems({
   if (shown.length === 0) return null;
 
   return (
-    <group>
+    <group position={[0, SHOWCASE_LAYOUT.groundY, 0]}>
       {shown.map((it, i) => (
         <group
           key={it.id}

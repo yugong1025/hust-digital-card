@@ -48,6 +48,7 @@ function validateItems(userId: string, items: unknown): ItemInput[] {
       return u;
     }
     if (u.startsWith("/api/files/")) return u; // 归属在 saveShowcase 中异步校验
+    if (u.startsWith("/models/")) return u; // 本地公共模型资源（内置/演示）
     if (u.startsWith("https://")) return u; // 第三方生成的模型 URL
     throw new Error("invalid file url");
   };
