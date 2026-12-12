@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // 多个测试文件共享同一个 SQLite 测试库，串行执行避免跨文件写冲突
+    fileParallelism: false,
     env: {
       // 测试库与正式库物理隔离
       DATABASE_URL: "file:./test.db?connection_limit=1",

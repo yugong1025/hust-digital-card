@@ -1,58 +1,44 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { createHistory } from "@/lib/undoHistory";
 
-// 历史快照：限制数量，防止大量模型数据导致内存持续增长
+// React 绑定：历史逻辑在 lib/undoHistory（纯函数，可单测）
 export function useUndoRedo<T>(initial: T, limit = 30) {
-  const [present, setPresent] = useState<T>(initial);
-  const [canUndo, setCanUndo] = useState(false);
-  const [canRedo, setCanRedo] = useState(false);
-  const past = useRef<T[]>([]);
-  const future = useRef<T[]>([]);
+  const engine = useRef(createHistory(initial, limit));
+  const [present, setPresent] = useState(initial);
+  const [flags, setFlags] = useState({ canUndo: false, canRedo: false });
+
+  const sync = useCallback(() => {
+    setPresent(engine.current.present);
+    setFlags({ canUndo: engine.current.canUndo, canRedo: engine.current.canRedo });
+  }, []);
 
   const commit = useCallback(
     (next: T) => {
-      setPresent((cur) => {
-        past.current.push(cur);
-        if (past.current.length > limit) past.current.shift();
-        future.current = [];
-        return next;
-      });
-      setCanUndo(true);
-      setCanRedo(false);
+      engine.current.commit(next);
+      sync();
     },
-    [limit],
+    [sync],
   );
 
   const undo = useCallback(() => {
-    if (past.current.length === 0) return;
-    const prev = past.current.pop() as T;
-    setPresent((cur) => {
-      future.current.push(cur);
-      return prev;
-    });
-    setCanUndo(past.current.length > 0);
-    setCanRedo(true);
-  }, []);
+    engine.current.undo();
+    sync();
+  }, [sync]);
 
   const redo = useCallback(() => {
-    if (future.current.length === 0) return;
-    const next = future.current.pop() as T;
-    setPresent((cur) => {
-      past.current.push(cur);
-      return next;
-    });
-    setCanUndo(true);
-    setCanRedo(future.current.length > 0);
-  }, []);
+    engine.current.redo();
+    sync();
+  }, [sync]);
 
-  const reset = useCallback((value: T) => {
-    past.current = [];
-    future.current = [];
-    setPresent(value);
-    setCanUndo(false);
-    setCanRedo(false);
-  }, []);
+  const reset = useCallback(
+    (value: T) => {
+      engine.current.reset(value);
+      sync();
+    },
+    [sync],
+  );
 
-  return { present, commit, undo, redo, reset, canUndo, canRedo };
+  return { present, commit, undo, redo, reset, canUndo: flags.canUndo, canRedo: flags.canRedo };
 }

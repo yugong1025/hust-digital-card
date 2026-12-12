@@ -2,65 +2,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { mkdir, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { prisma } from "@/lib/db";
 import { userIdFromRequest } from "@/lib/auth";
 import { ApiError, getScanTask } from "@/lib/scanService";
+import { downloadModel } from "@/lib/scanModelDownload";
 
 export const runtime = "nodejs";
 
-const MAX_MODEL_BYTES = 10 * 1024 * 1024;
 const MAX_ITEMS = 8;
+const CLAIM_WAIT_MS = 20000;
 const UPLOAD_ROOT = path.join(process.cwd(), "uploads");
-// 仅允许可信扫描服务的模型下载域名（HTTPS）
-const ALLOWED_MODEL_HOSTS = ["tripo3d.ai", "meshy.ai"];
-
-function isAllowedModelUrl(raw: string): boolean {
-  try {
-    const u = new URL(raw);
-    if (u.protocol !== "https:") return false;
-    const host = u.hostname.toLowerCase();
-    return ALLOWED_MODEL_HOSTS.some((d) => host === d || host.endsWith("." + d));
-  } catch {
-    return false;
+class HttpStatusError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
   }
 }
 
-// 流式下载：每次（含重定向）校验域名；超时；边下边计数，超限即中止
-async function downloadModel(modelUrl: string): Promise<Buffer> {
-  let current = modelUrl;
-  for (let hop = 0; hop < 3; hop++) {
-    if (!isAllowedModelUrl(current)) throw new Error("扫描模型来源不在可信域名内");
-    const res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(20000) });
-    if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get("location");
-      if (!loc) throw new Error("扫描模型重定向缺少目标");
-      current = new URL(loc, current).toString();
-      continue;
-    }
-    if (!res.ok) throw new Error(`扫描模型下载失败 HTTP ${res.status}`);
-    const declared = Number(res.headers.get("content-length") ?? 0);
-    if (declared > MAX_MODEL_BYTES) throw new Error("扫描模型超过 10MB 上限");
-    if (!res.body) throw new Error("扫描模型下载失败：空响应");
-    const reader = res.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.length;
-      if (total > MAX_MODEL_BYTES) {
-        await reader.cancel();
-        throw new Error("扫描模型超过 10MB 上限");
-      }
-      chunks.push(value);
-    }
-    return Buffer.concat(chunks);
+// Prisma 错误码（唯一冲突/事务冲突/锁冲突）
+function prismaErrorCode(e: unknown): string | undefined {
+  if (e && typeof e === "object" && "code" in e) {
+    const code = e.code;
+    return typeof code === "string" ? code : undefined;
   }
-  throw new Error("扫描模型重定向次数过多");
+  return undefined;
 }
 
-// POST /api/showcase/scan-import body: { taskId }
-// 校验任务归属/状态 → 流式下载可信来源 GLB → 私有落盘 + FileAsset → 事务内幂等创建私密展品
 export async function POST(req: NextRequest) {
   const userId = await userIdFromRequest(req);
   if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -88,71 +55,81 @@ export async function POST(req: NextRequest) {
   const showcase = await prisma.showcase.findFirst({ where: { card: { userId } } });
   if (!showcase) return NextResponse.json({ error: "尚未创建展示台" }, { status: 404 });
 
-  // 下载（失败即返回，不落盘不建记录）
-  let buf: Buffer;
+  const absPath = path.join(UPLOAD_ROOT, userId, `scan-${taskId}.glb`);
+
+  // 已导入则直接返回（不重复下载/建记录）
+  const findImported = async () => {
+    const asset = await prisma.fileAsset.findFirst({ where: { userId, purpose: "model", path: absPath } });
+    if (!asset) return null;
+    const item = await prisma.showcaseItem.findFirst({
+      where: { showcaseId: showcase.id, modelUrl: `/api/files/${asset.id}` },
+    });
+    return item ?? null;
+  };
+  const existing = await findImported();
+  if (existing) return NextResponse.json({ item: existing, duplicated: true }, { status: 200 });
+
+  // 认领：唯一路径保证同一任务只有一个请求进入下载
+  let assetId = "";
   try {
-    buf = await downloadModel(task.modelUrl);
-  } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 502 });
-  }
-  if (buf.length < 12 || buf.toString("ascii", 0, 4) !== "glTF") {
-    return NextResponse.json({ error: "扫描结果不是合法的 GLB 模型" }, { status: 400 });
-  }
-
-  // 私有落盘（不写入 public）
-  const userDir = path.join(UPLOAD_ROOT, userId);
-  const storedName = `scan-${taskId}.glb`;
-  const absPath = path.join(userDir, storedName);
-  await mkdir(userDir, { recursive: true });
-  await writeFile(absPath, buf);
-  const sha256 = createHash("sha256").update(buf).digest("hex");
-
-  let createdNewFile = false;
-  const runCapacityTx = () =>
-    prisma.$transaction(
-      async (tx) => {
-        // 幂等：同一任务（稳定 path）已导入则直接返回原展品
-        const existingAsset = await tx.fileAsset.findFirst({ where: { userId, purpose: "model", path: absPath } });
-        if (existingAsset) {
-          const existingItem = await tx.showcaseItem.findFirst({
-            where: { showcaseId: showcase.id, modelUrl: `/api/files/${existingAsset.id}` },
-          });
-          if (existingItem) return { item: existingItem, duplicated: true };
-        }
-
-        const count = await tx.showcaseItem.count({ where: { showcaseId: showcase.id } });
-        if (count >= MAX_ITEMS) {
-          const err = new Error(`展品数量已达上限（${MAX_ITEMS}）`);
-          (err as Error & { httpStatus?: number }).httpStatus = 409;
-          throw err;
-        }
-
-        // 数据库唯一约束（userId+purpose+path）保证并发同任务只产生一个资产
-        const asset = await tx.fileAsset.upsert({
-          where: { userId_purpose_path: { userId, purpose: "model", path: absPath } },
-          update: {},
-          create: {
-            userId,
-            purpose: "model",
-            url: "/api/files/pending",
-            path: absPath,
-            mime: "model/gltf-binary",
-            bytes: buf.length,
-            sha256,
-            isPublic: false,
-          },
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const asset = await prisma.fileAsset.create({
+          data: { userId, purpose: "model", url: "", path: absPath, mime: "model/gltf-binary", bytes: 0, sha256: "" },
         });
-        createdNewFile = true;
-        await tx.fileAsset.update({ where: { id: asset.id }, data: { url: `/api/files/${asset.id}` } });
+        assetId = asset.id;
+        break;
+      } catch (e) {
+        const code = prismaErrorCode(e);
+        // 写锁瞬时冲突：退避重试（不是业务错误）
+        if ((code === "P2034" || code === "SQLITE_BUSY" || code === "P2028") && attempt < 4) {
+          await delay(50 * (attempt + 1));
+          continue;
+        }
+        throw e;
+      }
+    }
+  } catch (e) {
+    if (prismaErrorCode(e) === "P2002") {
+      // 其他请求正在导入：轮询等待其完成，不重复下载
+      const deadline = Date.now() + CLAIM_WAIT_MS;
+      while (Date.now() < deadline) {
+        await delay(100);
+        const got = await findImported();
+        if (got) return NextResponse.json({ item: got, duplicated: true }, { status: 200 });
+      }
+      return NextResponse.json({ error: "导入正在进行中，请稍后重试" }, { status: 409 });
+    }
+    throw e;
+  }
 
+  let wroteFile = false;
+  try {
+    const buf = await downloadModel(task.modelUrl);
+    if (buf.length < 12 || buf.toString("ascii", 0, 4) !== "glTF") {
+      throw new HttpStatusError("扫描结果不是合法的 GLB 模型", 400);
+    }
+    await mkdir(path.dirname(absPath), { recursive: true });
+    await writeFile(absPath, buf);
+    wroteFile = true;
+    const sha256 = createHash("sha256").update(buf).digest("hex");
+
+    const item = await prisma.$transaction(
+      async (tx) => {
+        await tx.fileAsset.update({
+          where: { id: assetId },
+          data: { url: `/api/files/${assetId}`, bytes: buf.length, sha256 },
+        });
+        const count = await tx.showcaseItem.count({ where: { showcaseId: showcase.id } });
+        if (count >= MAX_ITEMS) throw new HttpStatusError(`展品数量已达上限（${MAX_ITEMS}）`, 409);
         const pos = [((count % 3) - 1) * 0.9, 0, Math.floor(count / 3) * 0.8 - 0.8];
-        const item = await tx.showcaseItem.create({
+        return tx.showcaseItem.create({
           data: {
             showcaseId: showcase.id,
             title: "扫描展品",
             category: "扫描",
             imageUrl: task.imageUrl,
-            modelUrl: `/api/files/${asset.id}`,
+            modelUrl: `/api/files/${assetId}`,
             projectId: null,
             isPublic: false,
             positionX: pos[0],
@@ -165,31 +142,26 @@ export async function POST(req: NextRequest) {
             sortOrder: count,
           },
         });
-        return { item, duplicated: false };
       },
-      { isolationLevel: "Serializable" }
+      { isolationLevel: "Serializable" },
     );
-  let result: { item: unknown; duplicated: boolean };
-  try {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        createdNewFile = false;
-        result = await runCapacityTx();
-        break;
-      } catch (e) {
-        const code = (e as { code?: string }).code;
-        if ((code === "P2034" || code === "SQLITE_BUSY" || code === "P2002" || code === "P2028") && attempt < 4) {
-          await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
-          continue;
-        }
-        throw e;
-      }
-    }
-    return NextResponse.json(result, { status: result.duplicated ? 200 : 201 });
+    return NextResponse.json({ item, duplicated: false }, { status: 201 });
   } catch (e) {
-    // 事务失败且本次确实新建了文件：清理本次上传（限定本用户目录内本次文件名）
-    if (createdNewFile) await unlink(absPath).catch(() => {});
-    const status = (e as Error & { httpStatus?: number }).httpStatus ?? 500;
-    return NextResponse.json({ error: (e as Error).message || "展品创建失败" }, { status });
+    // 回滚：删除本次认领的资产记录与文件（仅本用户/本次 path）
+    await prisma.fileAsset.delete({ where: { id: assetId } }).catch(() => {});
+    if (wroteFile) await unlink(absPath).catch(() => {});
+    const message = e instanceof Error ? e.message : "展品创建失败";
+    const status = e instanceof HttpStatusError ? e.status : undefined;
+
+    if (status === 409 || status === 400) return NextResponse.json({ error: message }, { status });
+    if (/下载|域名|10MB|重定向|超时|来源/.test(message)) {
+      return NextResponse.json({ error: message }, { status: 502 });
+    }
+    // 数据库瞬时冲突等：可恢复错误，明确告知可重试
+    const code = prismaErrorCode(e);
+    if (code === "P2034" || code === "SQLITE_BUSY" || code === "P2028" || code === "P2002") {
+      return NextResponse.json({ error: "导入暂时冲突，请重试", recoverable: true }, { status: 503 });
+    }
+    return NextResponse.json({ error: message, recoverable: false }, { status: 500 });
   }
 }

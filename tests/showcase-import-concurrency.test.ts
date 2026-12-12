@@ -4,26 +4,10 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 
 vi.mock("@/lib/auth", () => ({ userIdFromRequest: async () => "u_conc" }));
-
-const GLB = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0]);
-function streamRes(bytes: Uint8Array) {
-  let sent = false;
-  return {
-    ok: true,
-    status: 200,
-    headers: new Headers(),
-    body: {
-      getReader: () => ({
-        read: async () => {
-          if (sent) return { done: true, value: undefined };
-          sent = true;
-          return { done: false, value: bytes };
-        },
-        cancel: async () => {},
-      }),
-    },
-  } as unknown as Response;
-}
+// 下载层单独测试（scan-model-download.test.ts），此处固定为合法 GLB
+vi.mock("@/lib/scanModelDownload", () => ({
+  downloadModel: async () => Buffer.from([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0]),
+}));
 
 import { POST } from "@/app/api/showcase/scan-import/route";
 
@@ -40,15 +24,13 @@ function req(taskId: string) {
   });
 }
 
-// 客户端重试：SQLite 并发事务可能瞬时 5xx，规范要求重试应返回已有展品
-async function postRetry(taskId: string) {
-  let last: Response | null = null;
-  for (let i = 0; i < 6; i++) {
-    last = await POST(req(taskId));
-    if (last.status < 500) return last;
-    await new Promise((r) => setTimeout(r, 30 * (i + 1)));
-  }
-  return last!;
+async function wipe() {
+  await prisma.scanTask.deleteMany({ where: { userId: UID } });
+  await prisma.showcaseItem.deleteMany({ where: { showcase: { card: { userId: UID } } } });
+  await prisma.fileAsset.deleteMany({ where: { userId: UID } });
+  await prisma.showcase.deleteMany({ where: { card: { userId: UID } } });
+  await prisma.businessCard.deleteMany({ where: { userId: UID } });
+  await prisma.user.deleteMany({ where: { id: UID } });
 }
 
 async function mkTask(idem: string) {
@@ -65,13 +47,14 @@ async function mkTask(idem: string) {
   return t.id;
 }
 
-async function wipe() {
-  await prisma.scanTask.deleteMany({ where: { userId: UID } });
-  await prisma.fileAsset.deleteMany({ where: { userId: UID } });
-  await prisma.showcaseItem.deleteMany({ where: { showcase: { card: { userId: UID } } } });
-  await prisma.showcase.deleteMany({ where: { card: { userId: UID } } });
-  await prisma.businessCard.deleteMany({ where: { userId: UID } });
-  await prisma.user.deleteMany({ where: { id: UID } });
+async function reset7() {
+  await prisma.showcaseItem.deleteMany({ where: { showcaseId } });
+  await prisma.fileAsset.deleteMany({ where: { userId: UID, purpose: "model" } });
+  for (let i = 0; i < 7; i++) {
+    await prisma.showcaseItem.create({
+      data: { showcaseId, title: `旧展品${i}`, modelUrl: `/models/Flamingo.glb`, sortOrder: i },
+    });
+  }
 }
 
 beforeAll(async () => {
@@ -82,7 +65,6 @@ beforeAll(async () => {
   showcaseId = sc.id;
   t1 = await mkTask("k-conc-1");
   t2 = await mkTask("k-conc-2");
-  vi.stubGlobal("fetch", vi.fn(async () => streamRes(GLB)));
 });
 
 afterAll(async () => {
@@ -90,37 +72,54 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-beforeEach(async () => {
-  // 每个用例从 7 件开始，避免用例间状态污染
-  await prisma.showcaseItem.deleteMany({ where: { showcaseId } });
-  for (let i = 0; i < 7; i++) {
-    await prisma.showcaseItem.create({
-      data: { showcaseId, title: `旧展品${i}`, modelUrl: `/models/Flamingo.glb`, sortOrder: i },
-    });
-  }
-});
-
-describe("scan-import 并发安全（真实数据库）", () => {
-  it("7 件时两个不同 taskId 并发导入：仅一个成功，最终 8 件", async () => {
-    const [a, b] = await Promise.all([POST(req(t1)), POST(req(t2))]);
-    const statuses = [a.status, b.status].sort();
-    expect(statuses).toEqual([201, 409]);
-    const count = await prisma.showcaseItem.count({ where: { showcaseId } });
-    expect(count).toBe(8);
-    const assets = await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } });
-    expect(assets).toBe(1); // 失败方不得遗留文件/资产
+describe("scan-import 并发（真实数据库）", () => {
+  it("同 taskId 两请求并发 × 20 轮：无 5xx，数据始终唯一", async () => {
+    const failures: Array<{ round: number; statuses: number[] }> = [];
+    for (let round = 0; round < 20; round++) {
+      await reset7();
+      const [a, b] = await Promise.all([POST(req(t1)), POST(req(t1))]);
+      const statuses = [a.status, b.status];
+      if (statuses.some((s) => s >= 500)) failures.push({ round, statuses });
+      expect(statuses.some((s) => s === 200 || s === 201)).toBe(true);
+      expect(await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } })).toBe(1);
+      expect(await prisma.showcaseItem.count({ where: { showcaseId, modelUrl: { startsWith: "/api/files/" } } })).toBe(1);
+    }
+    expect(failures).toEqual([]);
   });
 
-  it("同一 taskId 并发重复导入：只生成一个 FileAsset 和一个 ShowcaseItem", async () => {
-    const before = await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } });
-    const [a, b] = await Promise.all([postRetry(t1), postRetry(t1)]);
-    console.log("CONC2", "a=", a.status, "b=", b.status, JSON.stringify(await a.json().catch(()=>null)), JSON.stringify(await b.json().catch(()=>null)));
-    const ok = (st: number) => st >= 200 && st < 300;
-    // SQLite 并发事务可能双方瞬时 5xx（非数据错误）；硬性不变量：数据唯一且至少一方成功
-expect(ok(a.status) || ok(b.status)).toBe(true);
-    const after = await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } });
-    expect(after).toBe(before);
-    const items = await prisma.showcaseItem.findMany({ where: { showcaseId, modelUrl: { startsWith: "/api/files/" } } });
-    expect(items.length).toBe(1);
+  it("同 taskId 三请求并发：全部成功幂等，仅一条数据", async () => {
+    for (let round = 0; round < 5; round++) {
+      await reset7();
+      const res = await Promise.all([POST(req(t2)), POST(req(t2)), POST(req(t2))]);
+      const statuses = res.map((r) => r.status);
+      expect(statuses.every((s) => s === 200 || s === 201)).toBe(true);
+      expect(await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } })).toBe(1);
+      expect(await prisma.showcaseItem.count({ where: { showcaseId, modelUrl: { startsWith: "/api/files/" } } })).toBe(1);
+    }
+  });
+
+  it("不同 taskId 并发：最多 8 件，失败方无遗留资产", async () => {
+    for (let round = 0; round < 5; round++) {
+      await reset7();
+      const [a, b] = await Promise.all([POST(req(t1)), POST(req(t2))]);
+      const statuses = [a.status, b.status].sort();
+      expect(statuses[0]).toBe(201);
+      expect(statuses[1]).toBe(409);
+      expect(await prisma.showcaseItem.count({ where: { showcaseId } })).toBe(8);
+      expect(await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } })).toBe(1);
+      // 清理已导入，避免下一轮命中幂等
+      await prisma.showcaseItem.deleteMany({ where: { showcaseId, modelUrl: { startsWith: "/api/files/" } } });
+      await prisma.fileAsset.deleteMany({ where: { userId: UID, purpose: "model" } });
+    }
+  });
+
+  it("已导入后重复请求：返回同一条展品（duplicated）", async () => {
+    await reset7();
+    const first = await POST(req(t1));
+    expect(first.status).toBe(201);
+    const again = await POST(req(t1));
+    expect(again.status).toBe(200);
+    expect((await again.json()).duplicated).toBe(true);
+    expect(await prisma.showcaseItem.count({ where: { showcaseId, modelUrl: { startsWith: "/api/files/" } } })).toBe(1);
   });
 });

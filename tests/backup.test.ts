@@ -3,10 +3,16 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 
-describe("数据库一致性备份/恢复", () => {
+// 使用测试库（DATABASE_URL 解析，Prisma 相对 schema 目录），不依赖开发库 dev.db
+const url = process.env.DATABASE_URL ?? "file:./test.db";
+const rel = url.replace(/^file:/, "").split("?")[0];
+const clean = rel.replace(/^\.\//, "");
+const candidates = [path.resolve("prisma", clean), path.resolve(clean)];
+const dbPath = candidates.find((p) => existsSync(p)) ?? candidates[0];
+const bakPath = `${dbPath}.test-bak`;
+
+describe.skipIf(!existsSync(dbPath))("数据库一致性备份/恢复", () => {
   it("VACUUM INTO 备份可打开，且各表计数与原库一致", () => {
-    const dbPath = path.resolve("prisma/dev.db");
-    const bakPath = path.resolve("prisma/dev.db.test-bak");
     if (existsSync(bakPath)) rmSync(bakPath);
 
     const db = new DatabaseSync(dbPath);
