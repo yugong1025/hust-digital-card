@@ -15,7 +15,7 @@ vi.mock("@/lib/scanService", () => {
   return { ApiError, getScanTask: async () => mockTask.value };
 });
 const mockDb = vi.hoisted(() => ({ findFirst: vi.fn(), count: vi.fn(), create: vi.fn() }));
-const mockFile = vi.hoisted(() => ({ findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }));
+const mockFile = vi.hoisted(() => ({ findFirst: vi.fn(), upsert: vi.fn(), create: vi.fn(), update: vi.fn() }));
 const mockShowcase = vi.hoisted(() => ({ findFirst: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -64,7 +64,7 @@ beforeEach(() => {
   mockTask.value = { status: "SUCCEEDED", modelUrl: "https://cdn.tripo3d.ai/model.glb", imageUrl: "/uploads/a.png" };
   mockShowcase.findFirst.mockResolvedValue({ id: "sh_1" });
   mockFile.findFirst.mockResolvedValue(null);
-  mockFile.create.mockResolvedValue({ id: "fa_1" });
+  mockFile.upsert.mockResolvedValue({ id: "fa_1" });
   mockFile.update.mockResolvedValue({});
   mockDb.findFirst.mockResolvedValue(null);
   mockDb.count.mockResolvedValue(1);
@@ -76,7 +76,7 @@ describe("POST /api/showcase/scan-import（安全）", () => {
   it("成功导入：私有文件 + modelUrl 指向受鉴权 /api/files", async () => {
     const r = await POST(req({ taskId: "t1" }));
     expect(r.status).toBe(201);
-    const created = mockFile.create.mock.calls[0][0].data;
+    const created = mockFile.upsert.mock.calls[0][0].create;
     expect(created.isPublic).toBe(false);
     expect(created.purpose).toBe("model");
     expect(created.url).toMatch(/^\/api\/files\//);
@@ -124,7 +124,7 @@ describe("POST /api/showcase/scan-import（安全）", () => {
   it("达到 8 件上限返回 409，且不落盘", async () => {
     mockDb.count.mockResolvedValue(8);
     expect((await POST(req({ taskId: "t1" }))).status).toBe(409);
-    expect(mockFile.create).not.toHaveBeenCalled();
+    expect(mockFile.upsert).not.toHaveBeenCalled();
     expect(mockDb.create).not.toHaveBeenCalled();
   });
 });

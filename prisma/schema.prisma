@@ -10,10 +10,10 @@ datasource db {
 }
 
 model User {
-  id         String   @id @default(cuid())
-  email      String   @unique
+  id         String           @id @default(cuid())
+  email      String           @unique
   password   String // scrypt 哈希（salt:hash），绝不存明文
-  createdAt  DateTime @default(now())
+  createdAt  DateTime         @default(now())
   profile    Profile?
   resume     Resume?
   card       BusinessCard?
@@ -24,61 +24,61 @@ model User {
 }
 
 model Profile {
-  id        String  @id @default(cuid())
-  userId    String  @unique
-  user      User    @relation(fields: [userId], references: [id])
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id])
   // 旧字段（保留）
-  name      String
-  college   String?
-  major     String?
-  intro     String?
+  name              String
+  college           String?
+  major             String?
+  intro             String?
   // 新字段（全可空）
-  nickname  String?
-  avatarUrl String?
-  grade     String?
-  bio       String?
-  studentId String? // 学号：永不进入公开接口
-  phone     String?
-  wechat    String?
-  email     String?
-  website   String?
-  github    String?
+  nickname          String?
+  avatarUrl         String?
+  grade             String?
+  bio               String?
+  studentId         String? // 学号：永不进入公开接口
+  phone             String?
+  wechat            String?
+  email             String?
+  website           String?
+  github            String?
   // 学术 / 个性化（第三批 A）
   researchDirection String? // 研究方向
   interests         String? // 兴趣领域（逗号分隔）
   skills            String? // 技能（逗号分隔）
   tags              String? // 个人标签（逗号分隔）
   motto             String? // 个人宣言
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt         DateTime @default(now()) @updatedAt
 }
 
 model BusinessCard {
-  id              String   @id @default(cuid())
-  userId          String   @unique // MVP：一人一张
-  user            User     @relation(fields: [userId], references: [id])
-  theme           String   @default("autumn")
+  id              String    @id @default(cuid())
+  userId          String    @unique // MVP：一人一张
+  user            User      @relation(fields: [userId], references: [id])
+  theme           String    @default("autumn")
   qrImageUrl      String?
   qrImageHash     String? // sha256(原图字节)
   qrMatrix        String? // JSON number[][]（合法尺寸见 lib/qr：4*version+17）
-  qrMatrixStatus  String   @default("PENDING") // PENDING|READY|FAILED
-  qrMatrixVersion Int      @default(0) // 递增；PUT 必须 > 当前值
+  qrMatrixStatus  String    @default("PENDING") // PENDING|READY|FAILED
+  qrMatrixVersion Int       @default(0) // 递增；PUT 必须 > 当前值
   qrUpdatedAt     DateTime?
   sceneConfig     String? // JSON（相机/正反面配置）
-  isPublished     Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  isPublished     Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
   showcase        Showcase?
 }
 
 model Showcase {
-  id           String   @id @default(cuid())
-  cardId       String   @unique // MVP：一张名片一个展示台
-  card         BusinessCard @relation(fields: [cardId], references: [id])
+  id           String         @id @default(cuid())
+  cardId       String         @unique // MVP：一张名片一个展示台
+  card         BusinessCard   @relation(fields: [cardId], references: [id])
   title        String?
   description  String?
   layoutConfig String? // JSON
-  version      Int      @default(0) // 乐观锁
-  updatedAt    DateTime @updatedAt
+  version      Int            @default(0) // 乐观锁
+  updatedAt    DateTime       @updatedAt
   items        ShowcaseItem[]
 }
 
@@ -104,28 +104,30 @@ model ShowcaseItem {
   project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
   @@index([showcaseId])
   @@index([projectId])
 }
 
 model Project {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
+  id            String         @id @default(cuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id])
   showcaseItems ShowcaseItem[]
-  title       String
-  category    String
-  description String?
-  startDate   String? // YYYY-MM
-  endDate     String?
-  role        String?
-  imageUrl    String?
-  externalUrl String?
-  sortOrder   Int      @default(0)
-  isPublic    Boolean  @default(false)
-  sourceType  String? // 回填幂等：resume-experience|resume-education|resume-project
-  sourceId    String? // 源数据唯一键
-  updatedAt   DateTime @updatedAt
+  title         String
+  category      String
+  description   String?
+  startDate     String? // YYYY-MM
+  endDate       String?
+  role          String?
+  imageUrl      String?
+  externalUrl   String?
+  sortOrder     Int            @default(0)
+  isPublic      Boolean        @default(false)
+  sourceType    String? // 回填幂等：resume-experience|resume-education|resume-project
+  sourceId      String? // 源数据唯一键
+  updatedAt     DateTime       @updatedAt
+
   @@unique([userId, sourceType, sourceId])
   @@index([userId])
 }
@@ -136,6 +138,7 @@ model UserVisibility {
   user     User    @relation(fields: [userId], references: [id])
   fieldKey String // phone/wechat/email/website/github/…
   isPublic Boolean @default(false) // 未设置=私密
+
   @@unique([userId, fieldKey])
 }
 
@@ -149,8 +152,10 @@ model FileAsset {
   mime      String
   bytes     Int
   sha256    String
-  isPublic  Boolean  @default(false) // 默认私密
+  isPublic  Boolean  @default(false)
   createdAt DateTime @default(now())
+
+  @@unique([userId, purpose, path])
   @@index([userId])
 }
 
@@ -168,6 +173,7 @@ model ScanTask {
   retryCount     Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
 }

@@ -31,3 +31,4 @@ prisma/dev.db.bak-*
 public/uploads/
 private/
 tsconfig.tsbuildinfo
+uploads/

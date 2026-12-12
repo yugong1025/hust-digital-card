@@ -108,61 +108,83 @@ export async function POST(req: NextRequest) {
   const sha256 = createHash("sha256").update(buf).digest("hex");
 
   let createdNewFile = false;
-  try {
-    const result = await prisma.$transaction(async (tx) => {
-      // 幂等：同一任务（稳定 path）已导入则直接返回原展品
-      const existingAsset = await tx.fileAsset.findFirst({ where: { userId, purpose: "model", path: absPath } });
-      if (existingAsset) {
-        const existingItem = await tx.showcaseItem.findFirst({
-          where: { showcaseId: showcase.id, modelUrl: `/api/files/${existingAsset.id}` },
+  const runCapacityTx = () =>
+    prisma.$transaction(
+      async (tx) => {
+        // 幂等：同一任务（稳定 path）已导入则直接返回原展品
+        const existingAsset = await tx.fileAsset.findFirst({ where: { userId, purpose: "model", path: absPath } });
+        if (existingAsset) {
+          const existingItem = await tx.showcaseItem.findFirst({
+            where: { showcaseId: showcase.id, modelUrl: `/api/files/${existingAsset.id}` },
+          });
+          if (existingItem) return { item: existingItem, duplicated: true };
+        }
+
+        const count = await tx.showcaseItem.count({ where: { showcaseId: showcase.id } });
+        if (count >= MAX_ITEMS) {
+          const err = new Error(`展品数量已达上限（${MAX_ITEMS}）`);
+          (err as Error & { httpStatus?: number }).httpStatus = 409;
+          throw err;
+        }
+
+        // 数据库唯一约束（userId+purpose+path）保证并发同任务只产生一个资产
+        const asset = await tx.fileAsset.upsert({
+          where: { userId_purpose_path: { userId, purpose: "model", path: absPath } },
+          update: {},
+          create: {
+            userId,
+            purpose: "model",
+            url: "/api/files/pending",
+            path: absPath,
+            mime: "model/gltf-binary",
+            bytes: buf.length,
+            sha256,
+            isPublic: false,
+          },
         });
-        if (existingItem) return { item: existingItem, duplicated: true };
+        createdNewFile = true;
+        await tx.fileAsset.update({ where: { id: asset.id }, data: { url: `/api/files/${asset.id}` } });
+
+        const pos = [((count % 3) - 1) * 0.9, 0, Math.floor(count / 3) * 0.8 - 0.8];
+        const item = await tx.showcaseItem.create({
+          data: {
+            showcaseId: showcase.id,
+            title: "扫描展品",
+            category: "扫描",
+            imageUrl: task.imageUrl,
+            modelUrl: `/api/files/${asset.id}`,
+            projectId: null,
+            isPublic: false,
+            positionX: pos[0],
+            positionY: pos[1],
+            positionZ: pos[2],
+            rotationX: 0,
+            rotationY: 0,
+            rotationZ: 0,
+            scale: 1,
+            sortOrder: count,
+          },
+        });
+        return { item, duplicated: false };
+      },
+      { isolationLevel: "Serializable" }
+    );
+  let result: { item: unknown; duplicated: boolean };
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        createdNewFile = false;
+        result = await runCapacityTx();
+        break;
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        if ((code === "P2034" || code === "SQLITE_BUSY" || code === "P2002") && attempt < 3) {
+          await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
+          continue;
+        }
+        throw e;
       }
-
-      const count = await tx.showcaseItem.count({ where: { showcaseId: showcase.id } });
-      if (count >= MAX_ITEMS) {
-        const err = new Error(`展品数量已达上限（${MAX_ITEMS}）`);
-        (err as Error & { httpStatus?: number }).httpStatus = 409;
-        throw err;
-      }
-
-      const asset = await tx.fileAsset.create({
-        data: {
-          userId,
-          purpose: "model",
-          url: "/api/files/pending",
-          path: absPath,
-          mime: "model/gltf-binary",
-          bytes: buf.length,
-          sha256,
-          isPublic: false,
-        },
-      });
-      createdNewFile = true;
-      await tx.fileAsset.update({ where: { id: asset.id }, data: { url: `/api/files/${asset.id}` } });
-
-      const pos = [((count % 3) - 1) * 0.9, 0, Math.floor(count / 3) * 0.8 - 0.8];
-      const item = await tx.showcaseItem.create({
-        data: {
-          showcaseId: showcase.id,
-          title: "扫描展品",
-          category: "扫描",
-          imageUrl: task.imageUrl,
-          modelUrl: `/api/files/${asset.id}`,
-          projectId: null,
-          isPublic: false,
-          positionX: pos[0],
-          positionY: pos[1],
-          positionZ: pos[2],
-          rotationX: 0,
-          rotationY: 0,
-          rotationZ: 0,
-          scale: 1,
-          sortOrder: count,
-        },
-      });
-      return { item, duplicated: false };
-    });
+    }
     return NextResponse.json(result, { status: result.duplicated ? 200 : 201 });
   } catch (e) {
     // 事务失败且本次确实新建了文件：清理本次上传（限定本用户目录内本次文件名）
