@@ -10,6 +10,8 @@ export default defineConfig({
     env: {
       // 测试库与正式库物理隔离
       DATABASE_URL: "file:./test.db?connection_limit=1",
+      // 测试中认领等待时间缩短，避免用例长时间轮询
+      SCAN_CLAIM_WAIT_MS: "400",
     },
   },
   resolve: {

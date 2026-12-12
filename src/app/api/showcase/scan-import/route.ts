@@ -11,7 +11,10 @@ import { downloadModel } from "@/lib/scanModelDownload";
 export const runtime = "nodejs";
 
 const MAX_ITEMS = 8;
-const CLAIM_WAIT_MS = 20000;
+const CLAIM_WAIT_MS = Number(process.env.SCAN_CLAIM_WAIT_MS ?? 20000);
+// 认领租约：执行中占用；超过租约视为进程崩溃，可被其他请求原子接管
+const LEASE_MS = 60000;
+const leaseDeadline = () => new Date(Date.now() + LEASE_MS);
 const UPLOAD_ROOT = path.join(process.cwd(), "uploads");
 class HttpStatusError extends Error {
   constructor(message: string, readonly status: number) {
@@ -70,18 +73,33 @@ export async function POST(req: NextRequest) {
   if (existing) return NextResponse.json({ item: existing, duplicated: true }, { status: 200 });
 
   // 认领：唯一路径保证同一任务只有一个请求进入下载
+  // 认领（可恢复）：唯一路径占用；失效租约可原子接管；已导入直接返回
   let assetId = "";
-  try {
+  const waitDeadline = Date.now() + CLAIM_WAIT_MS;
+  claimLoop: while (Date.now() < waitDeadline) {
+    const got = await findImported();
+    if (got) return NextResponse.json({ item: got, duplicated: true }, { status: 200 });
+
+    let created = "";
     for (let attempt = 0; ; attempt++) {
       try {
         const asset = await prisma.fileAsset.create({
-          data: { userId, purpose: "model", url: "", path: absPath, mime: "model/gltf-binary", bytes: 0, sha256: "" },
+          data: {
+            userId,
+            purpose: "model",
+            url: "",
+            path: absPath,
+            mime: "model/gltf-binary",
+            bytes: 0,
+            sha256: "",
+            leaseUntil: leaseDeadline(),
+          },
         });
-        assetId = asset.id;
+        created = asset.id;
         break;
       } catch (e) {
         const code = prismaErrorCode(e);
-        // 写锁瞬时冲突：退避重试（不是业务错误）
+        if (code === "P2002") break; // 已有认领，走恢复/等待
         if ((code === "P2034" || code === "SQLITE_BUSY" || code === "P2028") && attempt < 4) {
           await delay(50 * (attempt + 1));
           continue;
@@ -89,18 +107,30 @@ export async function POST(req: NextRequest) {
         throw e;
       }
     }
-  } catch (e) {
-    if (prismaErrorCode(e) === "P2002") {
-      // 其他请求正在导入：轮询等待其完成，不重复下载
-      const deadline = Date.now() + CLAIM_WAIT_MS;
-      while (Date.now() < deadline) {
-        await delay(100);
-        const got = await findImported();
-        if (got) return NextResponse.json({ item: got, duplicated: true }, { status: 200 });
-      }
-      return NextResponse.json({ error: "导入正在进行中，请稍后重试" }, { status: 409 });
+    if (created) {
+      assetId = created;
+      break claimLoop;
     }
-    throw e;
+
+    // 已有认领：存活则等待，过期则原子接管（同一时刻仅一个请求能接管成功）
+    const asset = await prisma.fileAsset.findFirst({ where: { userId, purpose: "model", path: absPath } });
+    if (!asset) continue; // 已被清理，重试认领
+    if (asset.leaseUntil && asset.leaseUntil.getTime() > Date.now()) {
+      await delay(100);
+      continue;
+    }
+    const taken = await prisma.fileAsset.updateMany({
+      where: { id: asset.id, leaseUntil: { lt: new Date() } },
+      data: { leaseUntil: leaseDeadline() },
+    });
+    if (taken.count === 1) {
+      assetId = asset.id;
+      break;
+    }
+    await delay(100);
+  }
+  if (!assetId) {
+    return NextResponse.json({ error: "导入正在进行中，请稍后重试", recoverable: true }, { status: 409 });
   }
 
   let wroteFile = false;
@@ -118,7 +148,7 @@ export async function POST(req: NextRequest) {
       async (tx) => {
         await tx.fileAsset.update({
           where: { id: assetId },
-          data: { url: `/api/files/${assetId}`, bytes: buf.length, sha256 },
+          data: { url: `/api/files/${assetId}`, bytes: buf.length, sha256, leaseUntil: null },
         });
         const count = await tx.showcaseItem.count({ where: { showcaseId: showcase.id } });
         if (count >= MAX_ITEMS) throw new HttpStatusError(`展品数量已达上限（${MAX_ITEMS}）`, 409);
