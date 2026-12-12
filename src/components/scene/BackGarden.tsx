@@ -131,9 +131,13 @@ const GREENS = ["#5A8A3C", "#6B9A4A", "#4E7A34", "#7FA04F"];
 
 export function BackGarden({
   items,
+  selectedId,
+  onSelect,
   placementRef,
 }: {
   items: ShowcaseItemView[];
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
   placementRef?: RefObject<THREE.Group | null>;
 }) {
   const terrain = useMemo(() => createBackTerrain(), []);
@@ -359,7 +363,7 @@ export function BackGarden({
         <meshStandardMaterial color="#7A7D74" flatShading roughness={0.9} />
       </instancedMesh>
       {/* 多展品（背面展馆） */}
-      <ShowcaseItems items={items} placementRef={placementRef} />
+      <ShowcaseItems items={items} selectedId={selectedId} onSelect={onSelect} placementRef={placementRef} />
     </group>
   );
 }

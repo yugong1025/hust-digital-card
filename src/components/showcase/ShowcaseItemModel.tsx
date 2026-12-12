@@ -32,7 +32,8 @@ function ModelInstance({ url, target }: { url: string; target: number }) {
       scale: s,
     };
   }, [inst, target]);
-  return <primitive object={inst} position={fit.pos} scale={fit.scale} />;
+  // 克隆实例的几何/材质与 useGLTF 缓存共享，禁止 R3F 卸载时 dispose（保护共享缓存）
+  return <primitive object={inst} position={fit.pos} scale={fit.scale} dispose={null} />;
 }
 
 function LoadingPlaceholder() {
