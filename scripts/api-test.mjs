@@ -1,10 +1,16 @@
 // 第二批 API 真实验证（不 mock）
+// 运行前设置 DEMO_EMAIL / DEMO_PASSWORD（不在仓库中保存测试账号凭据）
+if (!process.env.DEMO_EMAIL || !process.env.DEMO_PASSWORD) {
+  console.error("请设置 DEMO_EMAIL 与 DEMO_PASSWORD 环境变量");
+  process.exit(1);
+}
+
 const BASE = "http://localhost:3000";
 
 const login = await fetch(`${BASE}/api/auth/login`, {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ email: "demo@hust.edu.cn", password: "Demo1234" }),
+  body: JSON.stringify({ email: process.env.DEMO_EMAIL ?? "", password: process.env.DEMO_PASSWORD ?? "" }),
 });
 const { token } = await login.json();
 const H = { Authorization: `Bearer ${token}` };
