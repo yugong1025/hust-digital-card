@@ -18,9 +18,10 @@ for (const asset of candidates) {
   if (!asset.path || !path.resolve(asset.path).startsWith(UPLOAD_ROOT)) { stats.skipped++; continue; }
   const marker = new Date(Date.now() + CLEANUP_LEASE_MS);
   const acquired = await prisma.$executeRaw`
-    UPDATE "FileAsset" SET "leaseUntil" = ${marker}
+    UPDATE "FileAsset" SET "cleaningUntil" = ${marker}
     WHERE "id" = ${asset.id}
       AND ("leaseUntil" IS NULL OR "leaseUntil" < ${now})
+      AND ("cleaningUntil" IS NULL OR "cleaningUntil" < ${now})
       AND NOT EXISTS (SELECT 1 FROM "ShowcaseItem" WHERE "modelUrl" = ${"/api/files/" + asset.id})
   `;
   if (Number(acquired) !== 1) { stats.skipped++; continue; }
@@ -28,13 +29,13 @@ for (const asset of candidates) {
     await unlink(asset.path);
   } catch (e) {
     if (!(e && e.code === "ENOENT")) {
-      await prisma.$executeRaw`UPDATE "FileAsset" SET "leaseUntil" = ${new Date(Date.now() - 1000)} WHERE "id" = ${asset.id} AND "leaseUntil" = ${marker}`;
+      await prisma.$executeRaw`UPDATE "FileAsset" SET "cleaningUntil" = NULL WHERE "id" = ${asset.id} AND "cleaningUntil" = ${marker}`;
       stats.failed++;
       console.error("unlink failed", asset.id, e?.message);
       continue;
     }
   }
-  const deleted = await prisma.fileAsset.deleteMany({ where: { id: asset.id, leaseUntil: marker } });
+  const deleted = await prisma.fileAsset.deleteMany({ where: { id: asset.id, cleaningUntil: marker } });
   if (deleted.count === 1) stats.removed++;
   else stats.skipped++;
 }

@@ -155,7 +155,8 @@ model FileAsset {
   isPublic  Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  leaseUntil DateTime? // 扫描导入认领租约：执行中=未来时间；完成=null
+  leaseUntil    DateTime? // 扫描导入认领租约：执行中=未来时间；完成=null
+  cleaningUntil DateTime? // 独立清理锁：清理进行中=未来时间；与下载租约解耦
 
   @@unique([userId, purpose, path])
   @@index([leaseUntil])

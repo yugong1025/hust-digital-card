@@ -23,9 +23,10 @@ function isEnoent(e: unknown): boolean {
 // 返回 true 表示本进程独占该资产（导入方的接管条件 leaseUntil < now 不再成立）
 async function acquireCleanupRight(id: string, marker: Date, now: Date): Promise<boolean> {
   const affected = await prisma.$executeRaw`
-    UPDATE "FileAsset" SET "leaseUntil" = ${marker}
+    UPDATE "FileAsset" SET "cleaningUntil" = ${marker}
     WHERE "id" = ${id}
       AND ("leaseUntil" IS NULL OR "leaseUntil" < ${now})
+      AND ("cleaningUntil" IS NULL OR "cleaningUntil" < ${now})
       AND NOT EXISTS (SELECT 1 FROM "ShowcaseItem" WHERE "modelUrl" = ${"/api/files/" + id})
   `;
   return Number(affected) === 1;
@@ -34,8 +35,8 @@ async function acquireCleanupRight(id: string, marker: Date, now: Date): Promise
 // 文件删除失败：释放清理权（置为已过期），后续清理任务可再次找到
 async function releaseCleanupRight(id: string, marker: Date): Promise<void> {
   await prisma.$executeRaw`
-    UPDATE "FileAsset" SET "leaseUntil" = ${new Date(Date.now() - 1000)}
-    WHERE "id" = ${id} AND "leaseUntil" = ${marker}
+    UPDATE "FileAsset" SET "cleaningUntil" = NULL
+    WHERE "id" = ${id} AND "cleaningUntil" = ${marker}
   `;
 }
 
@@ -67,7 +68,7 @@ export async function cleanupScanClaims(now = new Date()): Promise<CleanupResult
         continue;
       }
     }
-    const deleted = await prisma.fileAsset.deleteMany({ where: { id: asset.id, leaseUntil: marker } });
+    const deleted = await prisma.fileAsset.deleteMany({ where: { id: asset.id, cleaningUntil: marker } });
     if (deleted.count === 1) {
       result.removed++;
       result.removedIds.push(asset.id);

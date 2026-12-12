@@ -119,9 +119,18 @@ export async function POST(req: NextRequest) {
       await delay(100);
       continue;
     }
+    // 清理锁有效期内不得接管（可能正在删除该文件）
+    if (asset.cleaningUntil && asset.cleaningUntil.getTime() > Date.now()) {
+      await delay(100);
+      continue;
+    }
     const taken = await prisma.fileAsset.updateMany({
-      where: { id: asset.id, leaseUntil: { lt: new Date() } },
-      data: { leaseUntil: leaseDeadline() },
+      where: {
+        id: asset.id,
+        leaseUntil: { lt: new Date() },
+        OR: [{ cleaningUntil: null }, { cleaningUntil: { lt: new Date() } }],
+      },
+      data: { leaseUntil: leaseDeadline(), cleaningUntil: null },
     });
     if (taken.count === 1) {
       assetId = asset.id;
@@ -139,6 +148,17 @@ export async function POST(req: NextRequest) {
     if (buf.length < 12 || buf.toString("ascii", 0, 4) !== "glTF") {
       throw new HttpStatusError("扫描结果不是合法的 GLB 模型", 400);
     }
+    // 续期：写文件与提交也必须在有效租约内；若已被接管/清理则中止且不动他人资产
+    const renewed = await prisma.fileAsset.updateMany({
+      where: {
+        id: assetId,
+        leaseUntil: { gt: new Date() },
+        OR: [{ cleaningUntil: null }, { cleaningUntil: { lt: new Date() } }],
+      },
+      data: { leaseUntil: leaseDeadline() },
+    });
+    if (renewed.count !== 1) throw new HttpStatusError("认领已失效，请重试", 409);
+
     await mkdir(path.dirname(absPath), { recursive: true });
     await writeFile(absPath, buf);
     wroteFile = true;
@@ -178,7 +198,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ item, duplicated: false }, { status: 201 });
   } catch (e) {
     // 回滚：删除本次认领的资产记录与文件（仅本用户/本次 path）
-    await prisma.fileAsset.delete({ where: { id: assetId } }).catch(() => {});
+    const owned = await prisma.fileAsset
+      .deleteMany({ where: { id: assetId, leaseUntil: { gt: new Date() } } })
+      .catch(() => ({ count: 0 }));
+    if (owned.count === 0) {
+      // 已被接管/清理：不删除他人资产，仅返回可恢复错误
+      return NextResponse.json({ error: "认领已失效，请重试", recoverable: true }, { status: 503 });
+    }
     if (wroteFile) await unlink(absPath).catch(() => {});
     const message = e instanceof Error ? e.message : "展品创建失败";
     const status = e instanceof HttpStatusError ? e.status : undefined;

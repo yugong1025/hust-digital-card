@@ -33,7 +33,9 @@ const mockFile = vi.hoisted(() => ({
   findFirst: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
+  updateMany: vi.fn(),
   delete: vi.fn(),
+  deleteMany: vi.fn(),
 }));
 const mockShowcase = vi.hoisted(() => ({ findFirst: vi.fn() }));
 vi.mock("@/lib/db", () => ({
@@ -75,6 +77,8 @@ beforeEach(() => {
   mockShowcase.findFirst.mockResolvedValue({ id: "sh_1" });
   mockFile.create.mockResolvedValue({ id: "fa_1" });
   mockFile.update.mockResolvedValue({});
+  mockFile.updateMany.mockResolvedValue({ count: 1 });
+  mockFile.deleteMany.mockResolvedValue({ count: 1 });
   mockFile.delete.mockResolvedValue({});
   mockFile.findFirst.mockResolvedValue(null);
   mockDb.findFirst.mockResolvedValue(null);
@@ -118,7 +122,7 @@ describe("POST /api/showcase/scan-import", () => {
     mockDb.count.mockResolvedValue(8);
     const r = await POST(req({ taskId: "t1" }));
     expect(r.status).toBe(409);
-    expect(mockFile.delete).toHaveBeenCalledTimes(1);
+    expect(mockFile.deleteMany).toHaveBeenCalledTimes(1);
     expect(mockFs.unlink).toHaveBeenCalledTimes(1);
   });
 
@@ -126,7 +130,7 @@ describe("POST /api/showcase/scan-import", () => {
     state.download = async () => Buffer.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     const r = await POST(req({ taskId: "t1" }));
     expect(r.status).toBe(400);
-    expect(mockFile.delete).toHaveBeenCalledTimes(1);
+    expect(mockFile.deleteMany).toHaveBeenCalledTimes(1);
   });
 
   it("下载失败：502 且回滚", async () => {
@@ -135,7 +139,7 @@ describe("POST /api/showcase/scan-import", () => {
     };
     const r = await POST(req({ taskId: "t1" }));
     expect(r.status).toBe(502);
-    expect(mockFile.delete).toHaveBeenCalledTimes(1);
+    expect(mockFile.deleteMany).toHaveBeenCalledTimes(1);
   });
 
   it("数据库瞬时冲突：503 可恢复错误（非 500）", async () => {

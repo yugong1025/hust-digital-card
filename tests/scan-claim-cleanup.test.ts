@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { mkdir, writeFile } from "node:fs/promises";
-import { unlink as unlinkReal } from "node:fs/promises";
+import { rm, unlink as unlinkReal } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import type * as NodeFsPromises from "node:fs/promises";
 import path from "node:path";
@@ -160,8 +160,13 @@ describe("孤儿清理可靠性（真实数据库）", () => {
     let takeoverCount = -1;
     fsState.unlinkHook = async () => {
       // 清理程序已持有清理权；导入方的接管条件（租约已过期）不再成立
+      // 与路由接管条件一致：租约过期 且 不在清理中
       const taken = await prisma.fileAsset.updateMany({
-        where: { id: asset.id, leaseUntil: { lt: new Date() } },
+        where: {
+          id: asset.id,
+          leaseUntil: { lt: new Date() },
+          OR: [{ cleaningUntil: null }, { cleaningUntil: { lt: new Date() } }],
+        },
         data: { leaseUntil: new Date(Date.now() + 60_000) },
       });
       takeoverCount = taken.count;
@@ -211,5 +216,73 @@ describe("孤儿清理可靠性（真实数据库）", () => {
     expect(ra.status).toBe(201);
     expect(await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } })).toBe(1);
     expect(await prisma.showcaseItem.count({ where: { showcaseId } })).toBe(1);
+  });
+  it("清理锁有效（超过原 30s 窗口语义）：导入不得接管该资产", async () => {
+    const asset = await mkAsset(taskIds[0], { lease: new Date(Date.now() - 5000) });
+    // 模拟清理已执行很久：下载租约早已过期，但清理锁仍有效
+    await prisma.fileAsset.update({ where: { id: asset.id }, data: { cleaningUntil: new Date(Date.now() + 300_000) } });
+    const r = await POST(req(taskIds[0]));
+    expect(r.status).toBe(409);
+    expect(dlState.calls).toBe(0);
+    expect(existsSync(assetPath(taskIds[0]))).toBe(true);
+    expect(await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } })).toBe(1);
+    // 清理锁过期后才可重新处理
+    await prisma.fileAsset.update({ where: { id: asset.id }, data: { cleaningUntil: new Date(Date.now() - 1000) } });
+    const c = await cleanupScanClaims();
+    expect(c.removed).toBe(1);
+  });
+
+  it("清理锁有效期间：另一个清理任务无法重复取得清理权", async () => {
+    await mkAsset(taskIds[0]);
+    let concurrentRemoved = -1;
+    fsState.unlinkHook = async (p) => {
+      const second = await cleanupScanClaims();
+      concurrentRemoved = second.removed;
+      await rm(p, { force: true });
+    };
+    const first = await cleanupScanClaims();
+    expect(first.removed).toBe(1);
+    expect(concurrentRemoved).toBe(0);
+  });
+
+  it("清理失败释放清理锁后，下一轮可以恢复", async () => {
+    const asset = await mkAsset(taskIds[0]);
+    fsState.unlinkHook = async () => {
+      throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+    };
+    const first = await cleanupScanClaims();
+    expect(first.failed).toBe(1);
+    const after = await prisma.fileAsset.findUnique({ where: { id: asset.id } });
+    expect(after?.cleaningUntil).toBeNull();
+    fsState.unlinkHook = null;
+    const second = await cleanupScanClaims();
+    expect(second.removed).toBe(1);
+  });
+
+  it("下载接近租约边界：仍只有一个执行者", async () => {
+    dlState.mode = "deferred";
+    const started = new Promise<void>((resolve) => dlState.starts.push(resolve));
+    const a = POST(req(taskIds[0]));
+    await started; // A 已认领并进入下载
+    const claimed = await prisma.fileAsset.findFirst({ where: { userId: UID, purpose: "model", path: assetPath(taskIds[0]) } });
+    // 把租约压到接近边界（仅剩 5s，仍有效）
+    await prisma.fileAsset.update({ where: { id: claimed!.id }, data: { leaseUntil: new Date(Date.now() + 5000) } });
+    const b = await POST(req(taskIds[0]));
+    expect(b.status).toBe(409);
+    expect(dlState.calls).toBe(1);
+    dlState.resolvers[0](GLB);
+    expect((await a).status).toBe(201);
+    expect(await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } })).toBe(1);
+    expect(await prisma.showcaseItem.count({ where: { showcaseId } })).toBe(1);
+    expect(await prisma.fileAsset.count({ where: { userId: UID, purpose: "model" } })).toBe(1);
+  });
+
+  it("文件已写入但数据库尚未提交（租约有效）：清理不得误删", async () => {
+    const asset = await mkAsset(taskIds[0], { lease: new Date(Date.now() + 60_000), bytes: GLB.length, url: "" });
+    await prisma.fileAsset.update({ where: { id: asset.id }, data: { url: `/api/files/${asset.id}` } });
+    const r = await cleanupScanClaims();
+    expect(r.removed).toBe(0);
+    expect(existsSync(assetPath(taskIds[0]))).toBe(true);
+    expect(await prisma.fileAsset.findUnique({ where: { id: asset.id } })).not.toBeNull();
   });
 });
