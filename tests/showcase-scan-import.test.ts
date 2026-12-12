@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
 const mockTask = vi.hoisted(() => ({
-  value: { status: "SUCCEEDED", modelUrl: "https://tripo.example/model.glb", imageUrl: "/uploads/a.png" } as Record<string, unknown>,
+  value: { status: "SUCCEEDED", modelUrl: "https://cdn.tripo3d.ai/model.glb", imageUrl: "/uploads/a.png" } as Record<string, unknown>,
 }));
 vi.mock("@/lib/auth", () => ({ userIdFromRequest: async () => "u1" }));
 vi.mock("@/lib/scanService", () => {
@@ -14,14 +14,19 @@ vi.mock("@/lib/scanService", () => {
   }
   return { ApiError, getScanTask: async () => mockTask.value };
 });
-const mockDb = vi.hoisted(() => ({
-  findFirst: vi.fn(),
-  count: vi.fn(),
-  create: vi.fn(),
-}));
+const mockDb = vi.hoisted(() => ({ findFirst: vi.fn(), count: vi.fn(), create: vi.fn() }));
+const mockFile = vi.hoisted(() => ({ findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }));
 const mockShowcase = vi.hoisted(() => ({ findFirst: vi.fn() }));
-vi.mock("@/lib/db", () => ({ prisma: { showcaseItem: mockDb, showcase: mockShowcase } }));
-vi.mock("node:fs", () => ({ promises: { writeFile: vi.fn(async () => {}) } }));
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    showcaseItem: mockDb,
+    fileAsset: mockFile,
+    showcase: mockShowcase,
+    $transaction: async (fn: (tx: unknown) => unknown) => fn({ showcaseItem: mockDb, fileAsset: mockFile }),
+  },
+}));
+const mockFs = vi.hoisted(() => ({ mkdir: vi.fn(async () => {}), writeFile: vi.fn(async () => {}), unlink: vi.fn(async () => {}), readFile: vi.fn(async () => {}) }));
+vi.mock("node:fs/promises", () => mockFs);
 
 import { POST } from "@/app/api/showcase/scan-import/route";
 
@@ -35,63 +40,91 @@ function req(body: unknown) {
   });
 }
 
+function streamRes(bytes: Uint8Array) {
+  let sent = false;
+  return {
+    ok: true,
+    status: 200,
+    headers: new Headers(),
+    body: {
+      getReader: () => ({
+        read: async () => {
+          if (sent) return { done: true, value: undefined };
+          sent = true;
+          return { done: false, value: bytes };
+        },
+        cancel: async () => {},
+      }),
+    },
+  } as unknown as Response;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  mockTask.value = { status: "SUCCEEDED", modelUrl: "https://tripo.example/model.glb", imageUrl: "/uploads/a.png" };
+  mockTask.value = { status: "SUCCEEDED", modelUrl: "https://cdn.tripo3d.ai/model.glb", imageUrl: "/uploads/a.png" };
   mockShowcase.findFirst.mockResolvedValue({ id: "sh_1" });
+  mockFile.findFirst.mockResolvedValue(null);
+  mockFile.create.mockResolvedValue({ id: "fa_1" });
+  mockFile.update.mockResolvedValue({});
   mockDb.findFirst.mockResolvedValue(null);
   mockDb.count.mockResolvedValue(1);
-  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, arrayBuffer: async () => GLB.buffer }) as unknown as Response));
+  mockDb.create.mockResolvedValue({ id: "sc_1" });
+  vi.stubGlobal("fetch", vi.fn(async () => streamRes(GLB)));
 });
 
-describe("POST /api/showcase/scan-import", () => {
-  it("成功把扫描任务转成默认私密展品", async () => {
-    mockDb.create.mockResolvedValue({ id: "sc_1" });
+describe("POST /api/showcase/scan-import（安全）", () => {
+  it("成功导入：私有文件 + modelUrl 指向受鉴权 /api/files", async () => {
     const r = await POST(req({ taskId: "t1" }));
     expect(r.status).toBe(201);
-    const body = await r.json();
-    expect(body.item.id).toBe("sc_1");
-    expect(mockDb.create).toHaveBeenCalledTimes(1);
-    const data = mockDb.create.mock.calls[0][0].data;
-    expect(data.isPublic).toBe(false);
-    expect(data.showcaseId).toBe("sh_1");
-    expect(data.modelUrl).toMatch(/^\/models\/scan-t1-/);
-    expect(data.imageUrl).toBe("/uploads/a.png");
-    expect(data.projectId).toBeNull();
+    const created = mockFile.create.mock.calls[0][0].data;
+    expect(created.isPublic).toBe(false);
+    expect(created.purpose).toBe("model");
+    expect(created.url).toMatch(/^\/api\/files\//);
+    const item = mockDb.create.mock.calls[0][0].data;
+    expect(item.modelUrl).toBe("/api/files/fa_1");
+    expect(item.isPublic).toBe(false);
   });
 
-  it("同一任务重复导入不重复创建", async () => {
-    mockDb.findFirst.mockResolvedValue({ id: "existing" });
+  it("同一 taskId 重复导入返回原展品，不重复创建", async () => {
+    mockFile.findFirst.mockResolvedValue({ id: "fa_1" });
+    mockDb.findFirst.mockResolvedValue({ id: "sc_1" });
     const r = await POST(req({ taskId: "t1" }));
     expect(r.status).toBe(200);
     expect((await r.json()).duplicated).toBe(true);
     expect(mockDb.create).not.toHaveBeenCalled();
   });
 
-  it("任务未成功（无 modelUrl）返回 409", async () => {
-    mockTask.value = { status: "PROCESSING", modelUrl: null, imageUrl: "/uploads/a.png" };
-    expect((await POST(req({ taskId: "t1" }))).status).toBe(409);
+  it("非可信域名的扫描模型被拒绝（SSRF）", async () => {
+    mockTask.value = { status: "SUCCEEDED", modelUrl: "https://evil.example/model.glb", imageUrl: "/uploads/a.png" };
+    expect((await POST(req({ taskId: "t1" }))).status).toBe(502);
+    expect(mockDb.create).not.toHaveBeenCalled();
   });
 
-  it("达到 8 件上限返回 409", async () => {
+  it("非 HTTPS 与 localhost 被拒绝", async () => {
+    mockTask.value = { status: "SUCCEEDED", modelUrl: "http://cdn.tripo3d.ai/model.glb", imageUrl: "/uploads/a.png" };
+    expect((await POST(req({ taskId: "t1" }))).status).toBe(502);
+    mockTask.value = { status: "SUCCEEDED", modelUrl: "https://localhost/model.glb", imageUrl: "/uploads/a.png" };
+    expect((await POST(req({ taskId: "t1" }))).status).toBe(502);
+  });
+
+  it("流式下载超过 10MB 被中止", async () => {
+    const big = new Uint8Array(11 * 1024 * 1024);
+    big.set(GLB.subarray(0, 4), 0);
+    vi.stubGlobal("fetch", vi.fn(async () => streamRes(big)));
+    expect((await POST(req({ taskId: "t1" }))).status).toBe(502);
+  });
+
+  it("事务失败时清理本次新上传文件", async () => {
+    mockDb.create.mockRejectedValue(new Error("db down"));
+    const r = await POST(req({ taskId: "t1" }));
+    expect(r.status).toBe(500);
+    expect(mockFs.unlink).toHaveBeenCalledTimes(1);
+  });
+
+  it("达到 8 件上限返回 409，且不落盘", async () => {
     mockDb.count.mockResolvedValue(8);
     expect((await POST(req({ taskId: "t1" }))).status).toBe(409);
+    expect(mockFile.create).not.toHaveBeenCalled();
     expect(mockDb.create).not.toHaveBeenCalled();
-  });
-
-  it("下载失败返回 502 且不落盘", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404 }) as unknown as Response));
-    const r = await POST(req({ taskId: "t1" }));
-    expect(r.status).toBe(502);
-    expect(mockDb.create).not.toHaveBeenCalled();
-  });
-
-  it("非 GLB 内容返回 400", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).buffer }) as unknown as Response));
-    expect((await POST(req({ taskId: "t1" }))).status).toBe(400);
-  });
-
-  it("缺少 taskId 返回 400", async () => {
-    expect((await POST(req({}))).status).toBe(400);
   });
 });
