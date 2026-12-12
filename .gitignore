@@ -32,3 +32,6 @@ public/uploads/
 private/
 tsconfig.tsbuildinfo
 uploads/
+
+# 赛事官方材料（授权待确认，不进入公开仓库）
+00-比赛说明/
