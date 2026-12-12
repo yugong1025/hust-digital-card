@@ -71,7 +71,7 @@ export async function resolvePublicAddress(host: string): Promise<{ address: str
 type HopResult = { status: number; location?: string; body?: Buffer };
 
 // 单跳 HTTPS：lookup 固定为已校验 IP（DNS 重绑定无效），保留 servername(SNI) 与默认证书校验
-function httpsGetOnce(url: URL, vetted: { address: string; family: number }): Promise<HopResult> {
+function httpsGetOnce(url: URL, vetted: { address: string; family: number }, timeoutMs: number): Promise<HopResult> {
   const { promise, resolve, reject } = Promise.withResolvers<HopResult>();
   {
     const req = https.request(
@@ -85,7 +85,7 @@ function httpsGetOnce(url: URL, vetted: { address: string; family: number }): Pr
         headers: { host: url.host },
         lookup: (_h: string, _o: unknown, cb: (err: Error | null, address: string, family: number) => void) =>
           cb(null, vetted.address, vetted.family),
-        timeout: 20000,
+        timeout: Math.max(1, timeoutMs),
       },
       (res) => {
         const status = res.statusCode ?? 0;
@@ -127,14 +127,21 @@ function httpsGetOnce(url: URL, vetted: { address: string; family: number }): Pr
   return promise;
 }
 
-// 逐跳：URL/域名校验 → DNS 解析校验 → 固定 IP 拉取；每一跳都重新执行
-export async function downloadModel(modelUrl: string): Promise<Buffer> {
+// 下载总超时预算：覆盖 DNS 校验 + 全部重定向 + 下载，留出写文件的余量，确保小于 60s 认领租约
+const DOWNLOAD_TOTAL_MS = 45_000;
+
+// 逐跳：URL/域名校验 → DNS 解析校验 → 固定 IP 拉取；每一跳都重新执行，受同一总截止时间约束
+export async function downloadModel(modelUrl: string, totalMs = DOWNLOAD_TOTAL_MS): Promise<Buffer> {
+  const deadline = Date.now() + totalMs;
+  const remaining = () => deadline - Date.now();
   let current = modelUrl;
   for (let hop = 0; hop < 3; hop++) {
+    if (remaining() <= 0) throw new Error("扫描模型下载超时");
     if (!isAllowedModelHostUrl(current)) throw new Error("扫描模型来源不在可信域名内");
     const host = new URL(current).hostname;
     const vetted = await resolvePublicAddress(host);
-    const r = await httpsGetOnce(new URL(current), vetted);
+    if (remaining() <= 0) throw new Error("扫描模型下载超时");
+    const r = await httpsGetOnce(new URL(current), vetted, remaining());
     if (r.location) {
       current = new URL(r.location, current).toString();
       continue;

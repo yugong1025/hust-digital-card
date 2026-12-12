@@ -1,29 +1,43 @@
-// 扫描导入孤儿资产清理：逾期认领且无展品引用 → 删记录 + 删文件
+// 扫描导入孤儿清理：原子取清理权（含展品引用检查）→ 删文件 → 删记录
 import { PrismaClient } from "@prisma/client";
 import { unlink } from "node:fs/promises";
 import path from "node:path";
 
 const prisma = new PrismaClient();
 const UPLOAD_ROOT = path.resolve(process.cwd(), "uploads");
+const CLEANUP_LEASE_MS = 30_000;
 const now = new Date();
 
 const candidates = await prisma.fileAsset.findMany({
-  where: { purpose: "model", OR: [{ leaseUntil: { lt: now } }, { leaseUntil: null, bytes: 0, url: "" }] },
-  select: { id: true, path: true, userId: true },
+  where: { purpose: "model", OR: [{ leaseUntil: { lt: now } }, { leaseUntil: null }] },
+  select: { id: true, path: true },
 });
 
-let removed = 0, skipped = 0, failed = 0;
+const stats = { scanned: candidates.length, removed: 0, skipped: 0, failed: 0 };
 for (const asset of candidates) {
-  const referenced = await prisma.showcaseItem.findFirst({ where: { modelUrl: `/api/files/${asset.id}` }, select: { id: true } });
-  if (referenced) { skipped++; continue; }
-  if (!asset.path || !path.resolve(asset.path).startsWith(UPLOAD_ROOT)) { skipped++; continue; }
-  const deleted = await prisma.fileAsset.deleteMany({
-    where: { id: asset.id, OR: [{ leaseUntil: { lt: new Date() } }, { leaseUntil: null, bytes: 0, url: "" }] },
-  });
-  if (deleted.count === 0) { skipped++; continue; }
-  try { await unlink(asset.path); removed++; }
-  catch (e) { if (e && e.code === "ENOENT") { removed++; } else { failed++; console.error("unlink failed", asset.id, e?.message); } }
+  if (!asset.path || !path.resolve(asset.path).startsWith(UPLOAD_ROOT)) { stats.skipped++; continue; }
+  const marker = new Date(Date.now() + CLEANUP_LEASE_MS);
+  const acquired = await prisma.$executeRaw`
+    UPDATE "FileAsset" SET "leaseUntil" = ${marker}
+    WHERE "id" = ${asset.id}
+      AND ("leaseUntil" IS NULL OR "leaseUntil" < ${now})
+      AND NOT EXISTS (SELECT 1 FROM "ShowcaseItem" WHERE "modelUrl" = ${"/api/files/" + asset.id})
+  `;
+  if (Number(acquired) !== 1) { stats.skipped++; continue; }
+  try {
+    await unlink(asset.path);
+  } catch (e) {
+    if (!(e && e.code === "ENOENT")) {
+      await prisma.$executeRaw`UPDATE "FileAsset" SET "leaseUntil" = ${new Date(Date.now() - 1000)} WHERE "id" = ${asset.id} AND "leaseUntil" = ${marker}`;
+      stats.failed++;
+      console.error("unlink failed", asset.id, e?.message);
+      continue;
+    }
+  }
+  const deleted = await prisma.fileAsset.deleteMany({ where: { id: asset.id, leaseUntil: marker } });
+  if (deleted.count === 1) stats.removed++;
+  else stats.skipped++;
 }
 
-console.log(JSON.stringify({ at: now.toISOString(), scanned: candidates.length, removed, skipped, failed }));
+console.log(JSON.stringify({ at: now.toISOString(), ...stats }));
 await prisma.$disconnect();
