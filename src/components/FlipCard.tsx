@@ -25,6 +25,7 @@ import { SEASONS, DEFAULT_SEASON } from "./scene/seasons";
 import { useAuth } from "./AuthProvider";
 import type { ShowcaseItemView } from "./showcase/ShowcaseItems";
 import { useShowcaseEditor } from "@/hooks/useShowcaseEditor";
+import { siteItemsToViews, type SiteShowcaseItem } from "@/lib/siteShowcase";
 import { ShowcaseEditor } from "./showcase/ShowcaseEditor";
 import ShareButton from "./ShareButton";
 
@@ -305,31 +306,36 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
 
   // 分享场景：?user=<id> 拉取对方公开档案，正面显示对方姓名/学院
   const [targetProfile, setTargetProfile] = useState<{ name: string; college: string | null; major: string | null } | null>(null);
+  // 访客模式使用接口返回的公开展品；所有者继续用 editor.items
+  const [targetItems, setTargetItems] = useState<ShowcaseItemView[]>([]);
 
   useEffect(() => {
     if (!targetUserId) {
       setTargetProfile(null);
+      setTargetItems([]);
       return;
     }
     let cancelled = false;
     fetch(`/api/site?userId=${encodeURIComponent(targetUserId)}`)
       .then((r) => r.json())
       .then((d) => {
-        if (!cancelled) setTargetProfile(d?.profile ?? null);
+        if (cancelled) return;
+        setTargetProfile(d?.profile ?? null);
+        setTargetItems(siteItemsToViews((d?.showcaseItems ?? []) as SiteShowcaseItem[]));
       })
       .catch(() => {
-        if (!cancelled) setTargetProfile(null);
+        if (cancelled) return;
+        setTargetProfile(null);
+        setTargetItems([]);
       });
     return () => {
       cancelled = true;
     };
   }, [targetUserId]);
 
-  const [imageUrl, setImageUrl] = useState("");
   const editor = useShowcaseEditor();
   const loadShowcase = editor.load;
   const [status, setStatus] = useState<Status>("idle");
-  const [error, setError] = useState("");
   const [lowQuality, setLowQuality] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -481,34 +487,6 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
     return () => document.removeEventListener("pointerlockchange", onChange);
   }, []);
 
-  async function handleScan() {
-    if (!imageUrl.trim() || status === "scanning") return;
-    setStatus("scanning");
-    setError("");
-    try {
-      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-      if (!token) throw new Error("请先登录后再扫描");
-      const res = await fetch("/api/scan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          imageUrl: imageUrl.trim(),
-          provider: "tripo",
-          idempotencyKey: crypto.randomUUID(),
-        }),
-      });
-      const data = await res.json();
-      const modelUrl = data?.task?.modelUrl ?? data?.modelUrl;
-      if (!res.ok || !modelUrl) {
-        throw new Error(data?.error || `扫描失败（HTTP ${res.status}）`);
-      }
-      editor.add(modelUrl);
-    } catch (e) {
-      setStatus("error");
-      setError(e instanceof Error ? e.message : "扫描失败");
-    }
-  }
-
   const editing = editorMode && flipped && !!editor.selectedId && mode === "orbit";
 
   const nickname = targetUserId
@@ -535,7 +513,7 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
         <Card
           flipped={flipped}
           onFlip={() => setFlipped((f) => !f)}
-          items={editor.items}
+          items={isOwner ? editor.items : targetItems}
           selectedId={editor.selectedId}
           onSelect={editor.select}
           placementRef={placementRef}
@@ -805,22 +783,14 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
       {/* 背面：扫描 + 精确摆放 + 漫游 */}
       {flipped && editorMode && (
         <>
-          {/* 扫描栏 */}
-          <div className="absolute left-1/2 top-16 flex w-[min(94vw,620px)] -translate-x-1/2 items-center gap-2">
-            <input
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleScan()}
-              placeholder="图片 URL（如 https://picsum.photos/512/512）"
-              className="min-w-0 flex-1 rounded-full border border-gray-300 bg-white/95 px-4 py-2 text-sm shadow outline-none focus:border-[#2F6FED]"
-            />
-            <button
-              onClick={handleScan}
-              disabled={status === "scanning" || status === "loading"}
-              className="shrink-0 rounded-full bg-[#2F6FED] px-5 py-2 text-sm font-semibold text-white shadow transition hover:bg-[#1E5BD8] disabled:opacity-60"
-            >
-              {status === "scanning" || status === "loading" ? "处理中…" : "扫描"}
+          {/* 扫描栏：旧付费链路已停用，暂不开放 */}
+          <div className="absolute left-1/2 top-16 flex w-[min(94vw,620px)] -translate-x-1/2 items-center justify-center gap-3 rounded-full border border-white/40 bg-white/10 px-4 py-2 text-center text-xs text-white/90 backdrop-blur">
+            <button disabled className="shrink-0 cursor-not-allowed rounded-full bg-white/30 px-4 py-1.5 font-semibold text-white/70">
+              扫描（未开放）
             </button>
+            <span>3D 扫描导入功能即将开放，当前可通过模型地址添加展品。</span>
+          </div>
+          <div className="absolute left-1/2 top-28 -translate-x-1/2">
             <button
               onClick={() => {
                 if (mode === "walk") {
@@ -830,7 +800,7 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
                   plRef.current?.lock();
                 }
               }}
-              className="shrink-0 rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-emerald-700"
+              className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-emerald-700"
             >
               {mode === "walk" ? "退出漫游" : "进入漫游"}
             </button>
@@ -862,21 +832,6 @@ export default function FlipCard({ targetUserId = null }: { targetUserId?: strin
             </button>
           </div>
 
-          {status === "scanning" && (
-            <div className="absolute left-1/2 top-40 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
-              扫描中（约 40 秒），请稍候…
-            </div>
-          )}
-          {status === "loading" && (
-            <div className="absolute left-1/2 top-40 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
-              模型下载中…
-            </div>
-          )}
-          {status === "error" && (
-            <div className="absolute left-1/2 top-40 w-[min(94vw,620px)] -translate-x-1/2 rounded-xl bg-red-50 px-4 py-2 text-sm text-red-600">
-              {error}
-            </div>
-          )}
 
           {status === "done" && mode === "orbit" && (
             <div className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-4 py-2 text-xs text-white">
